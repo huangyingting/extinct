@@ -226,10 +226,15 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
       material.roughness = 0.74;
       material.metalness = 0;
       material.envMapIntensity = 0.8;
+      if (!leader) {
+        const variation = Math.sin(phase * 1.5);
+        material.color.multiplyScalar(0.93 + 0.23 * variation);
+        material.color.r *= 0.91 + 0.16 * variation;
+      }
       mesh.material = material;
     });
     return scene;
-  }, [gltf.scene]);
+  }, [gltf.scene, leader, phase]);
 
   const bones = useMemo(() => {
     const find = (name: string) => model.getObjectByName(sanitize(name)) ?? null;
@@ -661,6 +666,3 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     </group>
   );
 }
-
-useGLTF.preload(SPECIES.trex.model.url);
-useGLTF.preload(SPECIES.triceratops.model.url);

@@ -18,10 +18,12 @@ export function ScenePanel() {
       <header>
         <div>
           <h2>{scene.title}</h2>
+          <p>{scene.subtitle}</p>
           <p className="muted">{scene.era}</p>
         </div>
         <button className="icon" onClick={() => setPanel(null)} aria-label="Close panel">×</button>
       </header>
+      {scene.kind === 'outdoor' && scene.emptyNote && <p>{scene.emptyNote}</p>}
       <section>
         <h3>What this scene is based on</h3>
         <ul className="claims">

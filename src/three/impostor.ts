@@ -41,8 +41,9 @@ void main() {
   vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
   // Mirror every other tree so neighbours do not look identical.
   float mirror = fract(base.x * 0.137 + base.z * 0.071) > 0.5 ? -1.0 : 1.0;
-  vec3 p = base + right * position.x * uSize.x * scale * mirror + vec3(0.0, position.y * uSize.y * scale, 0.0);
-  vUv = uv;
+  vec3 p = base + right * position.x * uSize.x * scale + vec3(0.0, position.y * uSize.y * scale, 0.0);
+  // Flip the texture, not the front-face winding: mirrored trees must survive backface culling.
+  vUv = vec2(mirror < 0.0 ? 1.0 - uv.x : uv.x, uv.y);
   vTint = vec3(1.0);
   #ifdef USE_INSTANCING_COLOR
     vTint = instanceColor;

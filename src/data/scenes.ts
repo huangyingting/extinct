@@ -106,7 +106,7 @@ export interface OutdoorScene extends SceneBase {
    * no animals. Eye level keeps the scale legible.
    */
   camera: { offset: [number, number, number]; focus?: FocusId; target?: [number, number] };
-  /** Shown instead of the animal controls when the scene has no dinosaurs. */
+  /** Additional field guide context for scenes without non-avian dinosaurs. */
   emptyNote?: string;
   animals: AnimalPlacement[];
 }
@@ -119,6 +119,7 @@ export interface FossilScene extends SceneBase {
 export type SceneConfig = OutdoorScene | FossilScene;
 
 const herdPath = riverLoop(-70, 50, 30, 62);
+const innerHerdPath = riverLoop(-70, 50, 43, 53);
 const rexPath = riverLoop(-120, 80, 27, 48, 18);
 const farHerdPath = riverLoop(60, 160, -40, -70);
 /** A loop through the forest stand east of the channel (see FOREST_CENTRE in world/terrain.ts). */
@@ -189,8 +190,8 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     kind: 'outdoor',
     habitat: 'floodplain',
     world: 'coast',
-    title: 'Seaway coast',
-    short: 'Seaway coast',
+    title: 'The Inland Sea',
+    short: 'Coast',
     subtitle: 'Mosasaurs off the shore of the Western Interior Seaway',
     era: 'Maastrichtian · c. 68 Ma',
     hdri: assets.hdri.kloofendal_48d_partly_cloudy_puresky.url,
@@ -207,7 +208,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     birds: { count: 8, height: [15, 40] },
     camera: { offset: [16, 3.5, 10], focus: 'mosasaur' },
     formation: 'Fox Hills Formation',
-    emptyNote: 'No dinosaurs on this shore. The mosasaurs and pterosaurs are reptiles of other groups; pick one below to follow it.',
+    emptyNote: 'Neither mosasaurs nor pterosaurs were dinosaurs. They belonged to separate groups of reptiles.',
     animals: [],
     fauna: [
       { key: 'mosasaur-a', fauna: 'mosasaur', path: seaSwimA, start: 0, speed: 2.2, level: 0.45 },
@@ -243,23 +244,23 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     id: 'morning',
     kind: 'outdoor',
     habitat: 'floodplain',
-    title: 'Floodplain, morning',
+    title: 'Morning Floodplain',
     birds: { count: 10, height: [22, 55] },
     ambience: { wind: 0.5, river: 0.6, insects: 0.5, rumble: 0 },
-    short: 'Morning floodplain',
+    short: 'Floodplain',
     subtitle: 'Triceratops feeding on the river floodplain',
     era: 'Late Maastrichtian · c. 66.1 Ma',
     hdri: assets.hdri.citrus_orchard_puresky.url,
-    sunDirection: [0.27, 0.45, 0.94],
+    sunDirection: [-0.56, 0.42, 0.86],
     sunColor: '#ffe2bd',
     sunIntensity: 6.5,
     environmentIntensity: 0.42,
     exposure: 1.0,
-    fogColor: [0.55, 0.64, 0.76],
-    fogDensity: 0.0017,
+    fogColor: [0.78, 0.69, 0.54],
+    fogDensity: 0.0036,
     waterTint: '#3a3a2c',
     particles: 'spores',
-    camera: { offset: [-18, 2.2, 3], focus: 'triceratops' },
+    camera: { offset: [-12, 2.6, 5], focus: 'triceratops' },
     fauna: [
       { key: 'champso-a', fauna: 'champsosaurus', path: riverSwimA, start: 0.1, speed: 0.9, level: 0.05 },
       { key: 'champso-b', fauna: 'champsosaurus', path: riverSwimA, start: 0.55, speed: 0.8, level: 0.05 },
@@ -270,6 +271,8 @@ export const SCENES: Record<SceneId, SceneConfig> = {
       { key: 'trike-a', species: 'triceratops', path: herdPath, start: 0.06, phase: 0, lateral: -3 },
       { key: 'trike-b', species: 'triceratops', path: herdPath, start: 0.01, phase: 7, lateral: 2.5 },
       { key: 'trike-c', species: 'triceratops', path: herdPath, start: 0.12, phase: 13, lateral: 0 },
+      { key: 'trike-d', species: 'triceratops', path: innerHerdPath, start: 0.022, phase: 19 },
+      { key: 'trike-e', species: 'triceratops', path: innerHerdPath, start: 0.09, phase: 23 },
       { key: 'rex-far', species: 'trex', path: farHerdPath, start: 0.3, phase: 4 },
     ],
     notes: [
@@ -286,14 +289,14 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     id: 'forest',
     kind: 'outdoor',
     habitat: 'forest',
-    title: 'Floodplain forest, midday',
+    title: 'Midday Forest',
     birds: { count: 6, height: [32, 60] },
     ambience: { wind: 0.35, river: 0.15, insects: 0.8, rumble: 0 },
-    short: 'Forest, midday',
+    short: 'Forest',
     subtitle: 'Tyrannosaurus moving through a broadleaf and conifer stand',
     era: 'Late Maastrichtian · c. 66.1 Ma',
     hdri: assets.hdri.kloofendal_48d_partly_cloudy_puresky.url,
-    sunDirection: [0.55, 0.74, 0.38],
+    sunDirection: [-0.45, 0.74, 0.55],
     sunColor: '#fff3e0',
     sunIntensity: 5.2,
     environmentIntensity: 0.5,
@@ -326,10 +329,10 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     id: 'dusk',
     kind: 'outdoor',
     habitat: 'floodplain',
-    title: 'River margin, dusk',
+    title: 'River at Dusk',
     birds: { count: 8, height: [18, 45] },
     ambience: { wind: 0.4, river: 0.7, insects: 1, rumble: 0 },
-    short: 'River at dusk',
+    short: 'Dusk',
     subtitle: 'Tyrannosaurus patrolling the channel bank',
     era: 'Late Maastrichtian · c. 66.1 Ma',
     hdri: assets.hdri.belfast_sunset_puresky.url,
@@ -368,7 +371,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     id: 'impact',
     kind: 'outdoor',
     habitat: 'floodplain',
-    title: 'The impact, minutes after',
+    title: 'The Impact',
     ambience: { wind: 0.6, river: 0.7, insects: 0, rumble: 1 },
     short: 'Impact',
     subtitle: 'Ejecta from Chicxulub, about 3,000 km away, re-entering over Hell Creek',
@@ -424,10 +427,10 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     id: 'aftermath',
     kind: 'outdoor',
     habitat: 'aftermath',
-    title: 'After the impact',
+    title: 'After the Impact',
     birds: { count: 4, height: [20, 40] },
     ambience: { wind: 0.9, river: 0.5, insects: 0.08, rumble: 0 },
-    short: 'Fern spike',
+    short: 'Aftermath',
     subtitle: 'A dim, fern-covered floodplain without non-avian dinosaurs',
     era: 'Earliest Paleocene · just after 66.0 Ma',
     hdri: assets.hdri.wasteland_clouds_puresky.url,
@@ -444,7 +447,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     boundaryClay: 0.5,
     particles: 'none',
     camera: { offset: [20, 2.4, 12], target: [riverX(0) + 22, -8] },
-    emptyNote: 'No non-avian dinosaurs here: they do not occur above the boundary clay. Champsosaurs and crocodilians survived; pick one below to follow it.',
+    emptyNote: 'Non-avian dinosaurs do not occur above the boundary clay. Champsosaurs and crocodilians survived.',
     // Champsosaurs and crocodilians survived; pterosaurs did not.
     fauna: [
       { key: 'champso-a', fauna: 'champsosaurus', path: riverSwimA, start: 0.3, speed: 0.8, level: 0.05 },
@@ -479,8 +482,8 @@ export const SCENES: Record<SceneId, SceneConfig> = {
   fossil: {
     id: 'fossil',
     kind: 'fossil',
-    title: 'Fossil evidence',
-    short: 'Fossil scan',
+    title: 'Fossil Hall',
+    short: 'Fossils',
     subtitle: 'Smithsonian 3D scan of a mounted T. rex over Triceratops',
     era: 'Today',
     hdri: assets.hdri.studio_small_09.url,
@@ -496,16 +499,10 @@ export const SCENES: Record<SceneId, SceneConfig> = {
 
 export const SCENE_ORDER: SceneId[] = ['coast', 'morning', 'forest', 'dusk', 'impact', 'aftermath', 'fossil'];
 
-/** Scenes grouped on the timeline. */
-export const TIMELINE: { label: string; scenes: SceneId[] }[] = [
-  { label: 'Late Cretaceous', scenes: ['coast', 'morning', 'forest', 'dusk'] },
-  { label: 'Boundary', scenes: ['impact'] },
-  { label: 'Paleocene', scenes: ['aftermath'] },
-  { label: 'Today', scenes: ['fossil'] },
-];
-
-/** Every walking path in any scene, so vegetation keeps clear of them. */
-export const ALL_PATHS = Object.values(SCENES).flatMap((scene) => (scene.kind === 'outdoor' ? scene.animals.map((a) => a.path) : []));
+export function subjectsFor(scene: SceneConfig): FocusId[] {
+  if (scene.kind !== 'outdoor') return [];
+  return [...new Set<FocusId>([...scene.animals.map((a) => a.species), ...(scene.fauna ?? []).map((f) => f.fauna)])];
+}
 
 /** Who the camera follows on entering a scene: the configured animal, else the first one present. */
 export function defaultFocus(id: SceneId): FocusId | undefined {

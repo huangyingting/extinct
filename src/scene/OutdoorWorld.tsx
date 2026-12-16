@@ -3,10 +3,10 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, OrbitControls, Sparkles } from '@react-three/drei';
 import { Bloom, EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { Color, DirectionalLight, Euler, LinearSRGBColorSpace, MathUtils, Object3D, PerspectiveCamera, Vector3 } from 'three';
+import { Color, DirectionalLight, Euler, LinearSRGBColorSpace, Object3D, PerspectiveCamera, Vector3 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { OutdoorScene } from '../data/scenes';
-import { focusSize } from '../data/fauna';
+import { focusSize, type FocusId } from '../data/fauna';
 import { leaders, useApp } from '../state';
 import { FOREST_CENTRE, setWorld, terrainHeight } from '../world/terrain';
 import { Flyer, Swimmer } from './Fauna';
@@ -33,10 +33,17 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
   const camera = useThree((s) => s.camera);
   const focus = useApp((s) => s.focus);
   const follow = useApp((s) => s.follow);
+  const shot = useApp((s) => s.shot);
+  const shotNonce = useApp((s) => s.shotNonce);
   const tour = useApp((s) => s.tour);
   const setTour = useApp((s) => s.setTour);
   const desired = useMemo(() => new Vector3(), []);
   const delta = useMemo(() => new Vector3(), []);
+  const size = useThree((s) => s.size);
+  const aspect = size.width / size.height;
+  const subject = focusSize(focus);
+  const span = Math.max(subject.length, 2);
+  const distance = span * (shot === 'portrait' ? 1.55 : 3.2) * Math.max(1, 1.16 / aspect);
 
   // Anything followable: dinosaurs or the other animals.
   const hasAnimals = scene.animals.length > 0 || (scene.fauna?.length ?? 0) > 0;
@@ -62,44 +69,42 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
 
   // Keep the followed animal centred in the area not covered by the side panel.
   const panelOpen = useApp((s) => s.panel !== null);
-  const size = useThree((s) => s.size);
   useEffect(() => {
     const shift = panelOpen && size.width > 760 ? Math.min(210, size.width * 0.16) : 0;
     const perspective = camera as PerspectiveCamera;
-    perspective.setViewOffset(size.width, size.height, shift, 0, size.width, size.height);
+    perspective.setViewOffset(size.width, size.height, shift, size.height * (aspect < 1 ? 0.1 : 0.065), size.width, size.height);
     perspective.updateProjectionMatrix();
     return () => perspective.clearViewOffset();
-  }, [camera, panelOpen, size.width, size.height]);
+  }, [camera, panelOpen, size.width, size.height, aspect]);
 
   // On switching to another animal, pull the camera in to a distance that suits its size.
-  const reframe = useRef(false);
+  const reframe = useRef(0);
   useEffect(() => {
-    reframe.current = true;
-  }, [focus]);
+    reframe.current = follow ? 1.5 : 0;
+  }, [focus, shot, shotNonce, follow, distance]);
 
   useFrame((_, dt) => {
     const c = controls.current;
     if (!c) return;
-    if (reframe.current && follow) {
-      const wanted = Math.max(focusSize(focus).length, 2) * 2.5 + 2;
-      const distance = camera.position.distanceTo(c.target);
-      if (Math.abs(distance - wanted) < 0.5) reframe.current = false;
-      else camera.position.sub(c.target).multiplyScalar(MathUtils.lerp(1, wanted / distance, Math.min(1, dt * 1.5))).add(c.target);
+    if (reframe.current > 0) {
+      const elevation = shot === 'aerial' ? 0.92 : shot === 'wide' ? 0.26 : 0.07;
+      desired.setFromSphericalCoords(distance, Math.PI / 2 - elevation, c.getAzimuthalAngle()).add(c.target);
+      camera.position.lerp(desired, 1 - Math.exp(-4 * dt));
+      reframe.current -= dt;
     }
     const leader = hasAnimals ? leaders.get(focus) : undefined;
     if (follow && leader) {
       desired.copy(leader.position);
-      desired.y += focusSize(focus).height * 0.55;
-      delta.copy(desired).sub(c.target).multiplyScalar(Math.min(1, dt * 2.5));
+      desired.y += subject.height * 0.55;
+      delta.copy(desired).sub(c.target).multiplyScalar(1 - Math.exp(-4 * dt));
       c.target.add(delta);
       camera.position.add(delta);
     }
-    const ground = terrainHeight(camera.position.x, camera.position.z) + 1.4;
+    const ground = Math.max(1, terrainHeight(camera.position.x, camera.position.z) + 1.4);
     if (camera.position.y < ground) camera.position.y = ground;
-    c.update();
+    camera.lookAt(c.target);
   });
 
-  const span = hasAnimals ? Math.max(focusSize(focus).length, 3) : 10;
   return (
     <OrbitControls
       ref={controls}
@@ -107,12 +112,15 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
       enableDamping
       dampingFactor={0.08}
       minDistance={span * 0.6}
-      maxDistance={span * 9}
+      maxDistance={follow ? Math.max(span * 9, distance) : 140}
       maxPolarAngle={Math.PI * 0.495}
       enablePan={!follow || !hasAnimals}
       autoRotate={tour}
       autoRotateSpeed={0.35}
-      onStart={() => tour && setTour(false)}
+      onStart={() => {
+        reframe.current = 0;
+        if (tour) setTour(false);
+      }}
     />
   );
 }
@@ -187,7 +195,7 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
         environmentRotation={rotation}
       />
       <fogExp2 attach="fog" args={[fogColor, scene.fogDensity]} />
-      <Sun scene={scene} key={low ? 'low' : 'high'} mapSize={low ? 2048 : 4096} />
+      <Sun scene={scene} key={low ? 'low' : 'high'} mapSize={low ? 1024 : 2048} />
       <Terrain clay={scene.boundaryClay ?? 0} wet={scene.world === 'coast' ? 'sand' : 'mud'} />
       <Water tint={scene.waterTint} reflect={!low} surge={scene.impact} sea={scene.world === 'coast'} />
       <Vegetation scene={scene} />
@@ -217,31 +225,22 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
       <Soundscape scene={scene} />
       {scene.birds && <Birds count={scene.birds.count} height={scene.birds.height} centre={birdCentre} />}
       <CameraRig scene={scene} />
-      {low ? (
-        <EffectComposer key="low" multisampling={0}>
-          <>{grade}</>
-          <Bloom mipmapBlur luminanceThreshold={1.1} intensity={scene.impact ? 0.8 : 0.35} />
-          <ToneMapping mode={TONE_MAPPING} />
-          <Vignette offset={0.25} darkness={0.45} />
-        </EffectComposer>
-      ) : (
-        <EffectComposer key="high" multisampling={4}>
-          <N8AO aoRadius={2.5} distanceFalloff={1.2} intensity={2.2} halfRes />
-          <>{grade}</>
-          <Bloom mipmapBlur luminanceThreshold={1.1} intensity={scene.impact ? 0.8 : 0.35} />
-          <ToneMapping mode={TONE_MAPPING} />
-          <Vignette offset={0.25} darkness={0.45} />
-        </EffectComposer>
-      )}
+      <EffectComposer key={low ? 'low' : 'high'} multisampling={low ? 0 : 2}>
+        <>{!low && <N8AO aoRadius={2.5} distanceFalloff={1.2} intensity={2.2} halfRes />}</>
+        <>{grade}</>
+        <>{(!low || scene.impact) && <Bloom mipmapBlur luminanceThreshold={1.1} intensity={scene.impact ? 0.8 : 0.35} />}</>
+        <ToneMapping mode={TONE_MAPPING} />
+        <Vignette offset={0.25} darkness={0.45} />
+      </EffectComposer>
     </>
   );
 }
 
 /** Drifting spores and insects around the focused animal, lit by the low sun. */
-function FocusSparkles({ focus }: { focus: string }) {
+function FocusSparkles({ focus }: { focus: FocusId }) {
   const group = useRef<Object3D>(null);
   useFrame(() => {
-    const leader = leaders.get(focus as never);
+    const leader = leaders.get(focus);
     if (leader && group.current) group.current.position.lerp(leader.position, 0.02);
   });
   return (

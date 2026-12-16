@@ -1,10 +1,14 @@
 # Extinct
 
-Research and planning for a **browser-based 3D experience about extinct plants and animals**.
+[Explore Extinct](https://huangyingting.github.io/extinct/) in a WebGL 2 browser. Follow a herd of *Triceratops*, track *Tyrannosaurus* through the forest, or watch the landscape change across the end-Cretaceous extinction.
 
-The intended product is an interactive experience, not primarily a text encyclopedia. Possible experiences discussed so far include inspecting reconstructed organisms, exploring prehistoric habitats, and navigating geological time. The exact experience and target devices remain open decisions.
+## Play or watch
 
-**Status:** research plus a minimal 3D prototype. Two reconstructed dinosaurs, *Tyrannosaurus rex* and *Triceratops horridus*, walk through a procedurally generated Hell Creek landscape. Seven scenes run in time order: the Western Interior Seaway coast with mosasaurs, floodplain at morning, forest at midday, river at dusk, the Chicxulub impact as seen from Hell Creek, the fern-covered aftermath without non-avian dinosaurs, and a Smithsonian fossil scan. Each scene lists the evidence it rests on, labelled as evidence, inference, debate or staging, with references. Motion uses a locomotion controller with procedural layers, and both species walk on planted-foot procedural legs. Non-dinosaur reptiles share the scenes: an azhdarchid pterosaur, mosasaurs, *Champsosaurus* and an alligatoroid, each labelled as not a dinosaur and each followable. There is optional synthesised ambient sound, circling birds, a guided tour mode, and billboard impostors for distant trees. PBDB fossil-record data and full asset provenance are shown in the app. See [prototype](docs/prototype.md) for what was built, how it was verified, and its limitations. Nothing has been deployed, frame rate on consumer hardware has not been measured, and no rights or scientific review has been done.
+- **Watch tour** cycles through seven scenes, changing framing and subjects. Drag to take over. Enable ambient sound with the speaker button.
+- **Animal menu** selects a species to follow. Choose auto, walk, rest, or a one-shot dinosaur action.
+- **Camera** switches between close follow, wide, aerial and free orbit. Drag to orbit, scroll or pinch to zoom, and right-drag or use two fingers to pan in free orbit.
+- **Scene strip** or left/right arrows change chapters. Press **H** to hide or restore the interface, or **Esc** to close a panel.
+- **Field guide** distinguishes reconstructions from the Smithsonian fossil scan and lists scientific references, fossil records, asset sources and licences. See [prototype notes](docs/prototype.md) for limitations.
 
 ## Quick start
 
@@ -15,15 +19,11 @@ npm run dev        # open http://localhost:5173 (add ?scene=impact etc. to open 
 
 Asset and data regeneration (Blender, gltf-transform, PBDB) is described in [docs/prototype.md](docs/prototype.md#running-it).
 
-## Current technology recommendation
+## Technology
 
 **React + TypeScript + Vite + Three.js through React Three Fiber + Drei**, with **Blender** for asset preparation and **glTF/GLB** for delivery.
 
-Use object storage and a CDN for models, textures, and audio. Add Zustand when shared interface state warrants it, and Supabase/PostgreSQL only when accounts, saved collections, or database-managed records are required.
-
-**Alternative:** favor Babylon.js if walking through environments, character controllers, collisions, and substantial physics become the central experience.
-
-These are recommendations, not a finalized or implemented technology selection. Next.js is optional; the initial Astro recommendation was based on an incorrect content-first assumption and is superseded for the core 3D experience.
+The renderer adjusts resolution with frame rate and starts on a lighter tier for coarse pointers. Use `?quality=low` to start there on desktop or `?fps` to display performance. `npm run build` creates the static site in `dist/`; pushes to `main` publish it through GitHub Pages.
 
 ## Research documents
 

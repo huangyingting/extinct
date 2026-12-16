@@ -6,16 +6,20 @@ import type { SpeciesId } from './data/species';
 
 export type Behaviour = 'auto' | 'walk' | 'rest';
 export type Quality = 'high' | 'low';
+export type Shot = 'portrait' | 'wide' | 'aerial';
 
 interface AppState {
   scene: SceneId;
   focus: FocusId;
   follow: boolean;
+  shot: Shot;
+  shotNonce: number;
+  setShot: (shot: Shot) => void;
   behaviour: Behaviour;
   /** Incremented to request the focused species' one-shot action (roar / look up). */
   actionNonce: number;
   panel: 'species' | 'scene' | 'credits' | null;
-  /** 'low' halves ground cover and drops the far forest, water reflection and AO for weak GPUs. */
+  /** 'low' reduces ground cover and skips planar reflections and AO. */
   quality: Quality;
   /** Procedural ambience; off until the user turns it on (browsers need a gesture to start audio). */
   sound: boolean;
@@ -40,26 +44,30 @@ const hasConfiguredFocus = (id: SceneId) => {
 };
 /** `?scene=<id>` opens a scene directly. */
 const initialScene = (params.get('scene') ?? 'morning') as SceneId;
-const startScene = initialScene in SCENES ? initialScene : 'morning';
-const startConfig = SCENES[startScene];
+const startScene = Object.hasOwn(SCENES, initialScene) ? initialScene : 'morning';
 
 export const useApp = create<AppState>((set) => ({
   scene: startScene,
   focus: defaultFocus(startScene) ?? 'triceratops',
-  follow: true,
+  follow: hasConfiguredFocus(startScene),
+  shot: 'portrait',
+  shotNonce: 0,
+  setShot: (shot) => set((s) => ({ shot, shotNonce: s.shotNonce + 1, follow: true, tour: false })),
   behaviour: 'auto',
   actionNonce: 0,
-  panel: startConfig.kind !== 'outdoor' ? null : startConfig.animals.length > 0 ? 'species' : 'scene',
-  quality: params.get('quality') === 'low' ? 'low' : 'high',
+  panel: null,
+  quality: params.get('quality') === 'low' || (!params.has('quality') && matchMedia('(pointer: coarse)').matches) ? 'low' : 'high',
   setQuality: (quality) => set({ quality }),
   sound: false,
   setSound: (sound) => set({ sound }),
   tour: false,
-  setTour: (tour) => set(tour ? { tour, follow: true, behaviour: 'auto' } : { tour }),
+  setTour: (tour) => set(tour ? { tour, follow: true, shot: 'portrait', behaviour: 'auto', panel: null } : { tour }),
   setScene: (scene, focus) =>
     set((s) => ({
       scene,
       focus: focus ?? s.focus,
+      actionNonce: 0,
+      shot: 'portrait',
       behaviour: 'auto',
       // Scenes framed on a landscape (no configured focus) start with the camera free.
       follow: hasConfiguredFocus(scene),
@@ -67,10 +75,10 @@ export const useApp = create<AppState>((set) => ({
       // and the fossil scan stays unobstructed.
       panel: s.panel === 'species' && !focus ? (SCENES[scene].kind === 'outdoor' ? 'scene' : null) : s.panel,
     })),
-  setFocus: (focus) => set({ focus, follow: true }),
-  setFollow: (follow) => set({ follow }),
-  setBehaviour: (behaviour) => set({ behaviour }),
-  triggerAction: () => set((s) => ({ actionNonce: s.actionNonce + 1 })),
+  setFocus: (focus) => set({ focus, follow: true, behaviour: 'auto' }),
+  setFollow: (follow) => set({ follow, tour: false }),
+  setBehaviour: (behaviour) => set({ behaviour, tour: false }),
+  triggerAction: () => set((s) => ({ actionNonce: s.actionNonce + 1, tour: false })),
   setPanel: (panel) => set({ panel }),
 }));
 

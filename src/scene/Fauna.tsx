@@ -185,5 +185,3 @@ export function Flyer({ id, fauna, path, start, speed, level, leader = false }: 
     </group>
   );
 }
-
-for (const f of Object.values(FAUNA)) useGLTF.preload(f.model.url);

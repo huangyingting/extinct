@@ -10,9 +10,9 @@ export function CreditsPanel() {
         <button className="icon" onClick={() => setPanel(null)} aria-label="Close panel">×</button>
       </header>
       <p className="muted small">
-        Every model, texture, sky and dataset used here, with its licence and the modifications made for this prototype.
+        Every model, texture, sky and dataset used here, with its licence and the modifications made for this reconstruction.
         Licences marked “uploader-asserted” come from Sketchfab metadata mirrored by Objaverse and have not been independently verified.
-        About {(DOWNLOAD_BYTES / 1e6).toFixed(0)} MB of models and skies are loaded.
+        The full collection of models and skies is about {(DOWNLOAD_BYTES / 1e6).toFixed(0)} MB.
       </p>
       <ul className="credit-list">
         {CREDITS.map((credit) => (

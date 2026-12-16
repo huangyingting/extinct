@@ -28,13 +28,15 @@ function Mount() {
 
 export function FossilHall({ scene }: { scene: FossilScene }) {
   const tour = useApp((s) => s.tour);
+  const low = useApp((s) => s.quality === 'low');
   const setTour = useApp((s) => s.setTour);
   const camera = useThree((s) => s.camera);
+  const aspect = useThree((s) => s.size.width / s.size.height);
   const gl = useThree((s) => s.gl);
   useEffect(() => {
-    camera.position.set(length * 0.15, height * 0.9, Math.max(length, width) * 1.15);
+    camera.position.set(length * 0.15, height * 0.9, Math.max(length, width) * Math.max(1.15, 1.55 / aspect));
     gl.toneMappingExposure = 1;
-  }, [camera, gl]);
+  }, [camera, gl, aspect]);
   return (
     <>
       <color attach="background" args={['#0b0c0e']} />
@@ -49,24 +51,25 @@ export function FossilHall({ scene }: { scene: FossilScene }) {
         <meshStandardMaterial color="#2a2826" roughness={0.85} />
       </mesh>
       <Mount />
-      <ContactShadows position-y={0.61} scale={length + 2} blur={2.5} opacity={0.6} far={4} />
+      <ContactShadows frames={1} position-y={0.61} scale={length + 2} blur={2.5} opacity={0.6} far={4} />
       <mesh rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[80, 80]} />
-        <MeshReflectorMaterial resolution={1024} blur={[400, 120]} mixBlur={1} mixStrength={1.2} mirror={0.5} roughness={0.9} color="#121314" metalness={0.2} depthScale={0} />
+        {low ? <meshStandardMaterial color="#121314" /> :
+          <MeshReflectorMaterial resolution={512} blur={[400, 120]} mixBlur={1} mixStrength={1.2} mirror={0.5} roughness={0.9} color="#121314" metalness={0.2} depthScale={0} />}
       </mesh>
       <OrbitControls
         makeDefault
         target={[0, height * 0.55, 0]}
         enableDamping
         minDistance={4}
-        maxDistance={30}
+        maxDistance={Math.max(30, length * 1.6 / aspect)}
         maxPolarAngle={Math.PI * 0.49}
         autoRotate={tour}
         autoRotateSpeed={0.5}
         onStart={() => tour && setTour(false)}
       />
-      <EffectComposer multisampling={4}>
-        <N8AO aoRadius={1.2} distanceFalloff={0.8} intensity={2.5} halfRes />
+      <EffectComposer multisampling={low ? 0 : 2}>
+        <>{!low && <N8AO aoRadius={1.2} distanceFalloff={0.8} intensity={2.5} halfRes />}</>
         <Bloom mipmapBlur luminanceThreshold={1.2} intensity={0.3} />
         <ToneMapping mode={ToneMappingMode.AGX} />
         <Vignette offset={0.2} darkness={0.7} />
@@ -74,5 +77,3 @@ export function FossilHall({ scene }: { scene: FossilScene }) {
     </>
   );
 }
-
-useGLTF.preload(mount.url);

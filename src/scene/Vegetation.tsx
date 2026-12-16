@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
-import { Color, DoubleSide, type MeshStandardMaterial, type Object3D } from 'three';
+import { Color, DoubleSide, InstancedMesh, type MeshStandardMaterial, type Object3D } from 'three';
 import assets from '../data/generated/assets.json';
 import type { Habitat, OutdoorScene } from '../data/scenes';
 import { fernClump } from '../three/fernClump';
@@ -77,8 +77,10 @@ function layersFor(habitat: Habitat, paths: [number, number][][], low: boolean):
   const dead = habitat === 'aftermath';
   const thin = <T,>(list: T[], keep: number) => (low ? list.filter((_, i) => i % keep === 0) : list);
   const layers: Layer[] = [];
-  const add = (key: string, url: string, placements: Placement[], options: InstanceOptions, make?: Layer['make'], impostor = false) =>
+  const add = (key: string, url: string, placements: Placement[], options: InstanceOptions, make?: Layer['make'], impostor = false) => {
+    if (low && options.cullDistance) options = { ...options, cullDistance: options.cullDistance * 0.65 };
     layers.push({ key, url, placements, options, make, impostor });
+  };
 
   // Trees. Near trees cast shadows; distant ones use a lighter broadleaf model.
   const treeAvoid = (x: number, z: number) => nearPath(x, z, 11);
@@ -92,7 +94,7 @@ function layersFor(habitat: Habitat, paths: [number, number][][], low: boolean):
     const near = (p: Placement) => Math.hypot(p.x - centre[0], p.z - centre[1]) < 50;
     const mid = (p: Placement) => !near(p) && Math.hypot(p.x - centre[0], p.z - centre[1]) < 100;
     add('broadleaf', m.jacaranda_tree.url, thin(broad.filter(near), 2), TREE);
-    add('broadleaf-far', m.jacaranda_tree_far.url, broad.filter(mid), FAR_TREE);
+    add('broadleaf-far', m.jacaranda_tree_far.url, broad.filter(mid), FAR_TREE, undefined, low);
     add('broadleaf-forest-edge', m.jacaranda_tree_far.url, broad.filter((p) => !near(p) && !mid(p)), FAR_TREE, undefined, true);
   } else {
     add('cypress', m['bald-cypress'].url, scatter({
@@ -106,7 +108,7 @@ function layersFor(habitat: Habitat, paths: [number, number][][], low: boolean):
       add('broadleaf', m.jacaranda_tree_far.url, broad, { ...DEAD_TREE, include: broadleaf(true) });
     } else {
       add('broadleaf', m.jacaranda_tree.url, thin(broad.filter(near), 2), TREE);
-      add('broadleaf-far', m.jacaranda_tree_far.url, broad.filter((p) => !near(p)), FAR_TREE);
+      add('broadleaf-far', m.jacaranda_tree_far.url, broad.filter((p) => !near(p)), FAR_TREE, undefined, low);
     }
   }
   // Horizon trees are billboard impostors (two triangles each), so both quality tiers keep them,
@@ -188,11 +190,17 @@ function Instanced({ name, url, placements, options, make, impostor, light }: Om
     if (options.cullDistance) cullChunks(group as never, camera.position, options.cullDistance);
   });
   useEffect(
-    () => () =>
+    () => () => {
+      const resources = new Set<{ dispose(): void }>();
       group.traverse((o) => {
-        (o as { dispose?: () => void }).dispose?.();
+        if (!(o instanceof InstancedMesh)) return;
+        o.dispose();
+        resources.add(o.geometry);
+        resources.add(o.material);
         (o.userData.dispose as (() => void) | undefined)?.();
-      }),
+      });
+      resources.forEach((resource) => resource.dispose());
+    },
     [group],
   );
   return <primitive object={group} />;
@@ -200,7 +208,7 @@ function Instanced({ name, url, placements, options, make, impostor, light }: Om
 
 export function Vegetation({ scene }: { scene: OutdoorScene }) {
   const low = useApp((s) => s.quality === 'low');
-  const layers = useMemo(() => layersFor(scene.habitat, scene.animals.map((a) => a.path), low), [scene, low]);
+  const layers = useMemo(() => layersFor(scene.habitat, [...new Set(scene.animals.map((a) => a.path))], low), [scene, low]);
   // Light for the impostors' baked texture: sun colour and strength plus sky fill, roughly matching
   // how the meshes are lit at that distance (fog does most of the work beyond 200 m).
   const light = useMemo(
@@ -217,8 +225,4 @@ export function Vegetation({ scene }: { scene: OutdoorScene }) {
       ))}
     </>
   );
-}
-
-for (const id of ['bald-cypress', 'jacaranda_tree', 'jacaranda_tree_far', 'fern-treeit', 'fern_02', 'shrub_02', 'pachira_aquatica_01', 'dead_tree_trunk', 'dead_tree_trunk_02', 'root_cluster_01', 'tree_stump_01'] as const) {
-  useGLTF.preload(m[id].url);
 }

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { MeshReflectorMaterial } from '@react-three/drei';
 import { DataTexture, RepeatWrapping, RGBAFormat, Vector2, type Mesh } from 'three';
@@ -57,6 +57,7 @@ export function surgeLevel(t: number) {
  */
 export function Water({ tint = '#3a3a2c', reflect = true, surge = false, sea = false }: { tint?: string; reflect?: boolean; surge?: boolean; sea?: boolean }) {
   const normals = useMemo(() => rippleNormals(), []);
+  useEffect(() => () => normals.dispose(), [normals]);
   const normalScale = useMemo(() => (sea ? new Vector2(0.32, 0.32) : new Vector2(0.18, 0.18)), [sea]);
   const mesh = useRef<Mesh>(null);
   const clock = useRef(0);
@@ -72,7 +73,7 @@ export function Water({ tint = '#3a3a2c', reflect = true, surge = false, sea = f
       <planeGeometry args={[WORLD_SIZE, WORLD_SIZE]} />
       {reflect ? (
       <MeshReflectorMaterial
-        resolution={1024}
+        resolution={512}
         blur={[200, 60]}
         mixBlur={0.8}
         mixStrength={1.0}
