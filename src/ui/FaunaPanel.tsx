@@ -1,8 +1,7 @@
 import sources from '../../pipeline/sources.json';
-import { FAUNA, type FaunaId } from '../data/fauna';
+import { FAUNA, isDinosaur, type FaunaId } from '../data/fauna';
 import { useApp } from '../state';
 
-/** Information on a pterosaur or aquatic reptile: what group it belongs to and what the model is. */
 export function FaunaPanel({ id }: { id: FaunaId }) {
   const setPanel = useApp((s) => s.setPanel);
   const fauna = FAUNA[id];
@@ -16,7 +15,7 @@ export function FaunaPanel({ id }: { id: FaunaId }) {
         </div>
         <button className="icon" onClick={() => setPanel(null)} aria-label="Close panel">×</button>
       </header>
-      <p className="badge">Not a dinosaur · reconstruction, not a fossil scan</p>
+      <p className="badge">{isDinosaur(id) ? 'Dinosaur' : 'Not a dinosaur'} · reconstruction, not a fossil scan</p>
       <section>
         <h3>Group</h3>
         <p>{fauna.group}</p>

@@ -175,11 +175,12 @@ export function Terrain({ clay = 0, wet = 'mud' }: { clay?: number; wet?: 'mud' 
     for (let i = 0; i < shadows.length; i += 5) {
       const animal = nearby[i / 5];
       if (!animal) { shadows[i].w = 0; continue; }
-      shadows[i].set(animal.position.x, animal.position.z, 0.13, 0.36);
+      const scale = animal.species === 'anzu' ? 7 : 1;
+      shadows[i].set(animal.position.x, animal.position.z, 0.13 * scale, 0.36);
       for (let j = 0; j < 4; j++) {
         const foot = animal.feet[j];
         const shadow = shadows[i + 1 + j];
-        if (foot) shadow.set(foot.x, foot.z, 1.65, 0.75 * Math.min(1, Math.max(0, 1 - 3 * (foot.y - terrainHeight(foot.x, foot.z)))));
+        if (foot) shadow.set(foot.x, foot.z, 1.65 * scale, 0.75 * Math.min(1, Math.max(0, 1 - 3 * (foot.y - terrainHeight(foot.x, foot.z)))));
         else shadow.w = 0;
       }
     }

@@ -10,12 +10,12 @@ export function TourDriver() {
   useEffect(() => {
     if (!tour) return;
     const species = subjectsFor(SCENES[scene]);
-    const cutaway = scene === 'morning' ? 'turtle' : scene === 'forest' ? 'azhdarchid' : scene === 'dusk' ? 'alligator' : undefined;
+    const cutaway = scene === 'marsh' ? 'gar' : scene === 'morning' ? 'turtle' : scene === 'forest' ? 'azhdarchid' : scene === 'dusk' ? 'alligator' : undefined;
     const timers: number[] = [];
     if (species.length) {
       timers.push(window.setTimeout(() => {
         const { focus } = useApp.getState();
-        const shot = isFauna(focus) ? 'wide' : scene === 'morning' ? 'feet' : scene === 'forest' ? 'head' : 'wide';
+        const shot = focus === 'anzu' ? 'head' : isFauna(focus) ? 'wide' : scene === 'morning' ? 'feet' : scene === 'forest' ? 'head' : 'wide';
         useApp.setState({ shot, follow: true });
       }, 6500));
       timers.push(window.setTimeout(() => {

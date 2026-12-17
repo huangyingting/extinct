@@ -27,19 +27,19 @@ export function Tracks() {
         const { x, z } = point;
         const y = terrainHeight(x, z);
         if (y < WATER_LEVEL) continue;
-        const rex = animal.species === 'trex';
+        const biped = animal.species !== 'triceratops';
         stamp.position.set(x, y + 0.012, z);
         stamp.rotation.set(
           -Math.atan(terrainHeight(x, z + 0.5) - terrainHeight(x, z - 0.5)),
           animal.heading,
           Math.atan(terrainHeight(x + 0.5, z) - terrainHeight(x - 0.5, z)), 'ZXY',
         );
-        stamp.scale.setScalar(rex ? 0.93 : 0.62);
+        stamp.scale.setScalar(animal.species === 'anzu' ? 0.29 : biped ? 0.93 : 0.62);
         stamp.updateMatrix();
         const i = state.cursor++ % capacity;
         batch.setMatrixAt(i, stamp.matrix);
         batch.count = Math.min(state.cursor, capacity);
-        marks.setXYZ(i, time.value, rex ? 1 : 0, 0.26 + 0.35 * mudMask(x, z));
+        marks.setXYZ(i, time.value, biped ? 1 : 0, 0.26 + 0.35 * mudMask(x, z));
         batch.instanceMatrix.needsUpdate = marks.needsUpdate = true;
       }
     }

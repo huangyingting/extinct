@@ -27,7 +27,7 @@ const MIN_TAIL = 0.3;
 const failures = [];
 
 try {
-  for (const scene of ['morning', 'forest', 'dusk']) {
+  for (const scene of ['morning', 'forest', 'marsh', 'dusk']) {
     const page = await browser.newPage({ viewport: { width: 480, height: 300 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -43,6 +43,10 @@ try {
       const dinos = window.__dinos.filter((d) => d.bones.gait);
       const V = dinos[0].mixer._root.position.constructor;
       const { scene } = window.__three;
+      const anzu = scene.getObjectByName('marsh-anzu');
+      const toes = anzu?.children.filter((part) => part.name === 'anzu-foot') ?? [];
+      const initial = anzu?.position.clone();
+      const steps = toes.map(() => 0);
       const flyer = scene.getObjectByName('morning-azhdarchid');
       const tips = flyer ? ['Bone001_L005_end_034', 'Bone001_R005_end_032'].map((name) => ({
         bone: flyer.getObjectByName(name), last: null, low: Infinity, high: -Infinity,
@@ -71,6 +75,19 @@ try {
         ripples = Math.max(ripples, water?.count ?? 0);
         tracks = Math.max(tracks, footprints?.count ?? 0);
         scene.updateMatrixWorld();
+        for (const [i, foot] of toes.entries()) {
+          const p = foot.getWorldPosition(new V());
+          const rotation = foot.getWorldQuaternion(foot.quaternion.clone()).normalize();
+          const q = prev.get(foot);
+          if (q && foot.userData.planted) {
+            if (q.planted) {
+              toeDrift = Math.max(toeDrift, rotation.angleTo(q.rotation));
+              if (!slip.has(anzu.name)) slip.set(anzu.name, []);
+              slip.get(anzu.name).push(p.distanceTo(q.p) / dt);
+            } else steps[i]++;
+          }
+          prev.set(foot, { p, rotation, planted: foot.userData.planted });
+        }
         // Remove travel and banking so a turn cannot pass for a wingbeat.
         for (const tip of tips) {
           const p = flyer.worldToLocal(tip.bone.getWorldPosition(new V()));
@@ -102,8 +119,9 @@ try {
         nan,
         flight: flyer && { stroke: tips.map((t) => t.high - t.low), tipJump, asymmetry },
         spray, ripples, tracks, sink: +sink.toFixed(3), toeDrift: +toeDrift.toFixed(5),
-        count: dinos.length,
-        moved: dinos.some((d, i) => d.state.position.distanceTo(starts[i]) > 0.1),
+        count: dinos.length + (anzu ? 1 : 0),
+        steps,
+        moved: anzu ? anzu.position.distanceTo(initial) > 0.1 : dinos.some((d, i) => d.state.position.distanceTo(starts[i]) > 0.1),
         tailMin: tails.length ? +tailMin.toFixed(2) : null,
         animals: [...slip].map(([name, values]) => {
           const sorted = values.sort((x, y) => x - y);
@@ -115,6 +133,9 @@ try {
     if (errors.length) failures.push(`${scene}: page errors: ${errors.join(' | ')}`);
     if (result.nan) failures.push(`${scene}: ${result.nan} NaN transforms`);
     if (!result.moved) failures.push(`${scene}: no animal moved`);
+    if (scene === 'marsh' && (result.steps.length !== 2 || (seconds >= 5 && result.steps.some((n) => n < 2)))) {
+      failures.push('marsh: Anzu did not take alternating steps');
+    }
     if (scene === 'morning' && (!result.flight || result.flight.tipJump > 0.25 || result.flight.asymmetry > 0.5 ||
       (seconds >= 8 && result.flight.stroke.some((height) => height < 1)))) {
       failures.push('morning: missing, discontinuous or asymmetric wingbeat');

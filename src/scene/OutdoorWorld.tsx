@@ -6,7 +6,7 @@ import { ToneMappingMode } from 'postprocessing';
 import { Color, DirectionalLight, Euler, LinearSRGBColorSpace, Object3D, PerspectiveCamera, Vector3 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { OutdoorScene } from '../data/scenes';
-import { focusSize, isFauna } from '../data/fauna';
+import { focusSize, isDinosaur } from '../data/fauna';
 import { heads, leaders, useApp } from '../state';
 import { FOREST_CENTRE, setWorld, terrainHeight, WATER_LEVEL } from '../world/terrain';
 import { Flyer, Gar, Swimmer, Turtle } from './Fauna';
@@ -14,6 +14,7 @@ import { Soundscape } from '../audio/Soundscape';
 import { Grade } from '../three/Grade';
 import { Birds } from './Birds';
 import { Dinosaur } from './Dinosaur';
+import { Anzu } from './Anzu';
 import { Dragonflies } from './Dragonflies';
 import { ImpactSky } from './ImpactSky';
 import { Terrain } from './Terrain';
@@ -106,7 +107,7 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
       flightHeading.current = flying.rotation.y;
     }
     if (reframe.current > 0) {
-      const subjectAngle = flying ? 0.29 : focus === 'gar' || focus === 'champsosaurus' ? 0.65 : isFauna(focus) ? 0.36 : 0.07;
+      const subjectAngle = flying ? 0.29 : focus === 'gar' || focus === 'champsosaurus' ? 0.65 : isDinosaur(focus) ? 0.07 : 0.36;
       const elevation = shot === 'aerial' ? 0.92 : shot === 'wide' ? 0.26 : footLevel ? 0.2 : subjectAngle;
       const azimuth = flying ? flying.rotation.y - 2.28 : c.getAzimuthalAngle();
       if (flying) flightHeading.current = flying.rotation.y;
@@ -118,10 +119,10 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
       const head = close && heads.get(focus);
       if (head) {
         head.getWorldPosition(desired);
-        const lead = focus === 'triceratops' ? 1.05 : 0.48;
+        const lead = focus === 'anzu' ? 0.07 : focus === 'triceratops' ? 1.05 : 0.48;
         desired.x += Math.sin(leader.rotation.y) * lead;
         desired.z += Math.cos(leader.rotation.y) * lead;
-        desired.y += focus === 'triceratops' ? 0.57 : 0.21;
+        desired.y += focus === 'anzu' ? 0.04 : focus === 'triceratops' ? 0.57 : 0.21;
       } else {
         desired.copy(leader.position);
         desired.y += footLevel ? 0.57 : flying ? 0.05 : subject.height * 0.55;
@@ -130,7 +131,7 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
       c.target.add(delta);
       camera.position.add(delta);
     }
-    const ground = Math.max(-0.4, terrainHeight(camera.position.x, camera.position.z) + (focus === 'turtle' || focus === 'gar' ? 0.22 : 1.4));
+    const ground = Math.max(-0.4, terrainHeight(camera.position.x, camera.position.z) + (focus === 'turtle' || focus === 'gar' || focus === 'anzu' ? 0.22 : 1.4));
     if (camera.position.y < ground) camera.position.y = ground;
     camera.lookAt(c.target);
   });
@@ -248,7 +249,7 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
       {scene.animals.length > 0 && <Tracks />}
       {scene.animals.length > 0 && <Splashes waterline={waterline} />}
       {scene.fauna?.map((f, i) => {
-        const Component = f.fauna === 'azhdarchid' ? Flyer : f.fauna === 'turtle' ? Turtle : f.fauna === 'gar' ? Gar : Swimmer;
+        const Component = f.fauna === 'anzu' ? Anzu : f.fauna === 'azhdarchid' ? Flyer : f.fauna === 'turtle' ? Turtle : f.fauna === 'gar' ? Gar : Swimmer;
         const leader = scene.fauna!.findIndex((other) => other.fauna === f.fauna) === i;
         return <Component key={`${scene.id}-${f.key}`} id={`${scene.id}-${f.key}`} fauna={f.fauna} path={f.path} start={f.start} speed={f.speed} level={f.level} leader={leader} />;
       })}

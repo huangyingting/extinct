@@ -4,7 +4,7 @@ import { coastX, loop, riverLoop, riverX, type World } from '../world/terrain';
 import type { FaunaId, FocusId } from './fauna';
 import type { AmbienceProfile } from '../audio/ambience';
 
-export type SceneId = 'coast' | 'morning' | 'forest' | 'dusk' | 'impact' | 'aftermath' | 'fossil';
+export type SceneId = 'coast' | 'morning' | 'forest' | 'marsh' | 'dusk' | 'impact' | 'aftermath' | 'fossil';
 
 export interface AnimalPlacement {
   key: string;
@@ -18,7 +18,7 @@ export interface AnimalPlacement {
   lateral?: number;
 }
 
-/** A pterosaur or aquatic animal on a closed path (see scene/Fauna.tsx). */
+/** A special-purpose rig on a closed path. */
 export interface FaunaPlacement {
   key: string;
   fauna: FaunaId;
@@ -141,6 +141,7 @@ const seaSwimB = loop(coastX(60) - 160, 60, 90, 60, 14, 8);
 const soarCoast = loop(coastX(0) - 20, 0, 140, 100, 12, 12);
 
 const references = {
+  anzu: { label: 'Lamanna et al. 2014, A new large-bodied oviraptorosaurian theropod dinosaur from the latest Cretaceous of western North America (PLOS ONE)', url: 'https://doi.org/10.1371/journal.pone.0092022' },
   gar: { label: 'Comparative taphonomy of two Hell Creek microvertebrate accumulations, eastern Montana', url: 'https://www.jstor.org/stable/27670509' },
   turtle: { label: 'Lyson & Joyce 2010, A new baenid turtle from the Hell Creek Formation of North Dakota', url: 'https://doi.org/10.1080/02724631003618389' },
   hellCreekFlora: { label: 'Johnson 2002, Megaflora of the Hell Creek and lower Fort Union Formations (GSA Special Paper 361)', url: 'https://doi.org/10.1130/0-8137-2361-2.329' },
@@ -336,6 +337,44 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     ],
     references: [references.pearson, references.infernodrakon, references.hellCreekFlora, references.rexGait],
   },
+  marsh: {
+    id: 'marsh',
+    kind: 'outdoor',
+    habitat: 'floodplain',
+    title: 'Horsetail Marsh',
+    short: 'Marsh',
+    subtitle: 'Anzu at the muddy edge of a quiet river bend',
+    era: 'Late Maastrichtian · c. 66.1 Ma',
+    hdri: assets.hdri.qwantani_late_afternoon_puresky.url,
+    sunDirection: [0.69, 0.46, -0.56],
+    sunColor: '#ffe0ad',
+    sunIntensity: 4.8,
+    environmentIntensity: 0.54,
+    exposure: 1.04,
+    fogColor: [0.56, 0.57, 0.47],
+    fogDensity: 0.009,
+    waterTint: '#344039',
+    birds: { count: 7, height: [12, 24] },
+    dragonflies: true,
+    ambience: { wind: 0.24, river: 0.44, insects: 0.93, rumble: 0 },
+    camera: { offset: [5, 1.6, -2], focus: 'anzu' },
+    animals: [{ key: 'trike', species: 'triceratops', path: farHerdPath, start: 0, phase: 6 }],
+    fauna: [
+      { key: 'anzu', fauna: 'anzu', start: 0, speed: 0.93, level: 0,
+        path: [[26, -56], [24, -49], [22, -40], [24, -30], [27, -23], [33, -21], [38, -28],
+          [39, -44], [36, -58], [31, -62]].map(([d, z]) => [riverX(z) + d, z]) },
+      { key: 'turtle', fauna: 'turtle', path: shallows, start: 0.29, speed: 0.24, level: 0.034 },
+      { key: 'gar', fauna: 'gar', path: backwater, start: 0.37, speed: 0.41, level: 0.04 },
+      { key: 'champso', fauna: 'champsosaurus', path: riverSwimA, start: 0.21, speed: 0.7, level: 0.03 },
+    ],
+    notes: [
+      { basis: 'evidence', text: 'The first Anzu skeletons described from South Dakota lay in fine floodplain mud. A coal seam above one site suggests a swamp nearby.' },
+      { basis: 'inferred', text: 'Feathered relatives suggest a covering of plumage. No Anzu fossil records this colour pattern or the shape of this tail fan.' },
+      { basis: 'staging', text: 'This bend, the horsetail beds and the animals sharing the bank are an imagined moment, not a mapped fossil locality.' },
+      ...hellCreekSetting,
+    ],
+    references: [references.anzu, references.gar, references.turtle, references.pearson, references.hellCreekFlora],
+  },
   dusk: {
     id: 'dusk',
     kind: 'outdoor',
@@ -508,7 +547,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
   },
 };
 
-export const SCENE_ORDER: SceneId[] = ['coast', 'morning', 'forest', 'dusk', 'impact', 'aftermath', 'fossil'];
+export const SCENE_ORDER: SceneId[] = ['coast', 'morning', 'forest', 'marsh', 'dusk', 'impact', 'aftermath', 'fossil'];
 
 export function subjectsFor(scene: SceneConfig): FocusId[] {
   if (scene.kind !== 'outdoor') return [];

@@ -19,6 +19,7 @@ import type { Placement } from '../world/terrain';
 export const windUniforms = {
   uTime: { value: 0 },
   uSight: { value: new Vector4(9999, 9999, 9999, 9999) },
+  uLowSight: { value: false },
   uAnimals: { value: Array.from({ length: 6 }, () => new Vector4(9999, 9999, 0, 1)) },
 };
 
@@ -31,9 +32,14 @@ export function addWind(material: Material, strength: number, understorey = fals
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniforms.uTime;
     shader.uniforms.uAnimals = windUniforms.uAnimals;
+    shader.uniforms.uSight = windUniforms.uSight;
+    shader.uniforms.uLowSight = windUniforms.uLowSight;
     shader.uniforms.uWind = { value: strength };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uWind;\nuniform vec4 uAnimals[6];')
+      .replace('#include <common>', `#include <common>
+        uniform float uTime, uWind;
+        uniform vec4 uAnimals[6], uSight;
+        uniform bool uLowSight;`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -57,12 +63,17 @@ export function addWind(material: Material, strength: number, understorey = fals
           press = max(press, 1.0 - smoothstep(0.45, 3.6, dot(d, d)));
         }
         transformed.y *= 1.0 - press * 0.8;
+        if (uLowSight) {
+          vec2 ray = uSight.zw - uSight.xy;
+          vec2 d = windOrigin.xz - uSight.xy;
+          d -= ray * clamp(dot(d, ray) / max(0.01, dot(ray, ray)), 0.0, 1.0);
+          transformed.y *= mix(0.08, 1.0, smoothstep(1.1, 2.3, length(d)));
+        }
         transformed.xz *= 1.0 + press * 0.2;` : ''}`,
       );
     if (!understorey) {
       // Fade entire foreground trees, not a hole cut through individual leaves.
-      shader.uniforms.uSight = windUniforms.uSight;
-      shader.vertexShader = `uniform vec4 uSight;\nvarying float obstruction;\n${shader.vertexShader}`
+      shader.vertexShader = `varying float obstruction;\n${shader.vertexShader}`
         .replace('#include <project_vertex>', `
           vec2 axis = uSight.zw - uSight.xy;
           vec2 offset = windOrigin.xz - uSight.xy;

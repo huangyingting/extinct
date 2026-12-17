@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { defaultFocus, SCENES, SCENE_ORDER, subjectsFor, type SceneId } from '../data/scenes';
 import { SPECIES } from '../data/species';
-import { FAUNA, focusLabel, isFauna } from '../data/fauna';
+import { FAUNA, focusLabel, isDinosaur, isFauna } from '../data/fauna';
 import { useApp } from '../state';
 import { CreditsPanel } from './CreditsPanel';
 import { ScenePanel } from './ScenePanel';
@@ -80,7 +80,7 @@ function AnimalControls() {
   const { focus, follow, shot, behaviour, scene, setBehaviour, setShot, setFollow, setTour, setFocus, triggerAction, setPanel } = useApp();
   const [menu, open] = useState<'animal' | 'camera' | null>(null);
   const controls = useRef<HTMLDivElement>(null);
-  const icon = (id: typeof focus) => id === 'gar' ? <Fish /> : id === 'turtle' ? <Turtle /> : id === 'azhdarchid' ? <Feather /> : isFauna(id) ? <Waves /> : <Footprints />;
+  const icon = (id: typeof focus) => id === 'gar' ? <Fish /> : id === 'turtle' ? <Turtle /> : id === 'azhdarchid' ? <Feather /> : isDinosaur(id) ? <Footprints /> : <Waves />;
   useEffect(() => {
     const close = (event: Event) => {
       if (!controls.current?.contains(event.target as Node)) open(null);
@@ -107,19 +107,19 @@ function AnimalControls() {
           setTour(false); setFocus(id); open(null);
         }}>{icon(id)}{focusLabel(id)}{focus === id && follow && <Check />}</button>
       ))}</div>
-      {!isFauna(focus) && <>
+      {isDinosaur(focus) && <>
         <p className="eyebrow">Lead animal</p>
         <div className="choices">
           {(['auto', 'walk', 'rest'] as const).map((id) => (
             <button key={id} aria-pressed={behaviour === id} onClick={() => setBehaviour(id)}>{id}</button>
           ))}
         </div>
-        <button className="action" onClick={() => { triggerAction(); open(null); }}>{SPECIES[focus].actionLabel}<Play /></button>
+        <button className="action" onClick={() => { triggerAction(); open(null); }}>{focus === 'anzu' ? 'Look around' : SPECIES[focus].actionLabel}<Play /></button>
       </>}
     </div>}
     {menu === 'camera' && <div className="popover">
       <p className="eyebrow">Camera</p>
-      {(['portrait', 'head', 'feet', 'wide', 'aerial'] as const).map((id) => (id === 'head' || id === 'feet') && isFauna(focus) ? null : (
+      {(['portrait', 'head', 'feet', 'wide', 'aerial'] as const).map((id) => (id === 'head' || id === 'feet') && !isDinosaur(focus) ? null : (
         <button key={id} aria-pressed={follow && shot === id} onClick={() => { setShot(id); open(null); }}>
           {{ portrait: 'Close follow', head: 'Head study', feet: 'Footsteps', wide: 'Wide', aerial: 'Aerial' }[id]}{follow && shot === id && <Check />}
         </button>

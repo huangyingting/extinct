@@ -1,16 +1,17 @@
 # Prototype: Hell Creek in 3D
 
-Built **2026-11-16**; scenes, environment and motion reworked **2026-11-17**. A minimal, runnable implementation of the stack recommended in [3D technology stack](research/3d-technology-stack.md). It shows two reconstructed dinosaurs in realistic scenes, and applies the provenance and uncertainty rules in [scientific data and licensing](research/scientific-data-and-licensing.md).
+Built **2026-11-16**; scenes, environment and motion reworked **2026-11-17**. A minimal, runnable implementation of the stack recommended in [3D technology stack](research/3d-technology-stack.md). It shows three reconstructed dinosaurs and applies the provenance and uncertainty rules in [scientific data and licensing](research/scientific-data-and-licensing.md).
 
 ## What it is
 
-Seven scenes in time order, set in the **Hell Creek Formation** and the underlying **Fox Hills Formation** at the end of the Cretaceous. *Tyrannosaurus rex* and *Triceratops horridus* are the two dinosaurs with the most occurrences in Hell Creek in PBDB. Four non-dinosaur reptiles share the scenes: an azhdarchid pterosaur, a mosasaur, *Champsosaurus* and an alligatoroid. Each one is labelled with the group it belongs to.
+Eight scenes in time order, set in the **Hell Creek Formation** and the underlying **Fox Hills Formation** at the end of the Cretaceous. *Tyrannosaurus rex* and *Triceratops horridus* use imported rigs. *Anzu wyliei* is an original procedural model informed by [Lamanna et al. (2014)](https://doi.org/10.1371/journal.pone.0092022). Its plumage, gait and scanning behaviour are illustrative, not fossil observations.
 
 | Timeline | Scene | Content |
 |---|---|---|
 | Maastrichtian, c. 68 Ma | Seaway coast | The shore of the Western Interior Seaway (Fox Hills Formation). Two mosasaurs cruise offshore and azhdarchid pterosaurs soar over the beach. No dinosaurs. |
 | Late Cretaceous, c. 66.1 Ma | Floodplain, morning | Three *Triceratops* walk and feed on a fern-covered floodplain by the river. A *T. rex* is on the far bank. |
 | | Floodplain forest, midday | A *T. rex* walks through a closed broadleaf and conifer stand. A *Triceratops* at the forest edge goes on alert when it comes near. |
+| | Horsetail Marsh | *Anzu* walks the muddy shoreline, with a baenid turtle, gar and *Champsosaurus* in the river. |
 | | River margin, dusk | A *T. rex* patrols the channel bank. Two *Triceratops* are on the far side. |
 | K–Pg boundary, 66.0 Ma | The impact, minutes after | Ejecta from Chicxulub re-entering as glowing streaks from the south-south-east, glass spherules falling, and the river surging over its banks (after the Tanis surge deposit). |
 | Earliest Paleocene | After the impact | No non-avian dinosaurs. Dead standing trees, fallen timber, a dim sky, a pale boundary-clay layer and a ground cover of ferns (the "fern spike"). |
@@ -19,11 +20,11 @@ Seven scenes in time order, set in the **Hell Creek Formation** and the underlyi
 Each scene has **scene notes**: the claims it rests on, each labelled *fossil evidence*, *inferred*, *debated* or *staging choice*, with DOI references. All 12 DOIs were resolved against doi.org or Crossref when they were added. Debated points are labelled as debated. These include the Tanis interpretation, how hot the sky became, and impact-triggered fires.
 
 Interaction:
-- Pick a scene on the timeline, or open one directly with `?scene=morning|forest|dusk|impact|aftermath|fossil`.
+- Pick a scene on the timeline, or open one directly with `?scene=coast|morning|forest|marsh|dusk|impact|aftermath|fossil`.
 - Orbit and zoom the camera.
 - Switch focus species; the camera follows the focused animal.
 - Override behaviour: *Natural*, *Walk* or *Stay*.
-- Trigger the one-shot clip: *Roar* (T. rex) or *Look up* (Triceratops).
+- Trigger *Roar* (T. rex), *Look up* (Triceratops) or *Look around* (Anzu).
 - Open the scene notes, the species panel (PBDB fossil-record summary and reconstruction notes) or the sources and credits panel.
 
 This follows the research synthesis ([reference experiences](research/reference-experiences.md)): species in their environment, as in Dinopedia, with a scan kept clearly distinct from the reconstructions, as in Smithsonian 3D and Digital Atlas.
@@ -217,7 +218,7 @@ Animals no longer run fixed walk/stop timers along a rigid curve. `src/scene/Din
 | *Triceratops* (body ≈ 0.95 m/s) | median 1.17 m/s (feet skating faster than the body) | median 0–0.02 m/s |
 | *T. rex* (body ≈ 1.47 m/s) | n/a (previous speeds differed) | median 0.08 m/s with the clip legs; 0 m/s with procedural legs |
 
-`npm run verify:motion` repeats this check in the morning, forest and dusk scenes, reading stance from the gait system. After loading each scene, it advances the animation callbacks at a fixed 60 Hz without submitting further GPU draws. This measures motion, not rendering speed. It fails if nothing moves, stance samples are missing, slip exceeds 0.05 m/s (median) or 0.2 m/s (90th percentile), a *Triceratops* tail tip drops below 0.3 m, or transforms or page scripts fail. Set `CHROME_PATH` to select a browser executable.
+`npm run verify:motion` repeats this check in the morning, forest, marsh and dusk scenes, reading stance from the gait system. In the marsh it also measures the world positions and rotations of both *Anzu* feet and counts landings on each side. After loading each scene, it advances the animation callbacks at a fixed 60 Hz without submitting further GPU draws. This measures motion, not rendering speed. It fails if nothing moves, stance samples are missing, slip exceeds 0.05 m/s (median) or 0.2 m/s (90th percentile), a *Triceratops* tail tip drops below 0.3 m, or transforms or page scripts fail. Set `CHROME_PATH` to select a browser executable.
 
 ## Pterosaurs and aquatic reptiles
 

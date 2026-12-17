@@ -65,6 +65,7 @@ function layersFor(scene: OutdoorScene, low: boolean): Layer[] {
   const { habitat } = scene;
   const coast = scene.world === 'coast';
   const paths = [...new Set(scene.animals.map((a) => a.path))];
+  for (const animal of scene.fauna ?? []) if (animal.fauna === 'anzu') paths.push(animal.path);
   const nearPath = (x: number, z: number, clearance: number) => paths.some((path) => distanceToLoop(path, x, z) < clearance);
   const grove = (x: number, z: number) =>
     clamp01(0.15 + fbm(x / 140 + 4, z / 140 - 2, 3) * 1.8 + (riverDistance(x, z) < 50 ? 0.35 : 0));
@@ -164,8 +165,17 @@ function layersFor(scene: OutdoorScene, low: boolean): Layer[] {
   }), 2), BIG_FERN);
   if (!dead) {
     if (!coast && habitat !== 'forest') {
+      if (scene.id === 'marsh') {
+        add('marsh-beds', null, scatter({
+          seed: 88, count: low ? 310 : 540, radius: 38, centre: [-25, -43],
+          minRiverDistance: 18, maxRiverDistance: 33, minHeight: WATER_LEVEL - 0.15,
+          avoid: (x, z) => nearPath(x, z, 1.25),
+          density: (x, z) => clamp01(0.15 + fbm(x / 6, z / 5, 2) * 3), scale: [0.34, 0.92], sink: 0.04,
+        }), { wind: 0.045, tint: 0.32, cullDistance: 70, understorey: true });
+      }
       add('horsetails', null, thin(scatter({
         seed: 87, count: 1150, radius: 155, minRiverDistance: 18, maxRiverDistance: 33, minHeight: WATER_LEVEL - 0.09,
+        avoid: scene.id === 'marsh' ? (x, z) => nearPath(x, z, 2) : undefined,
         density: (x, z) => clamp01(0.19 + fbm(x / 7, z / 8, 2) * 2.7), scale: [0.33, 1.21], sink: 0.03,
       }), 2), { wind: 0.035, tint: 0.38, cullDistance: 55, understorey: true });
     }
@@ -248,6 +258,7 @@ export function Vegetation({ scene }: { scene: OutdoorScene }) {
     windUniforms.uTime.value += delta;
     const { focus, follow } = useApp.getState();
     const subject = follow && leaders.get(focus);
+    windUniforms.uLowSight.value = follow && focus === 'anzu';
     const sight = windUniforms.uSight.value;
     if (subject && focus !== 'azhdarchid') {
       sight.set(camera.position.x, camera.position.z, subject.position.x, subject.position.z);

@@ -91,7 +91,7 @@ export const heads = new Map<FocusId, Object3D>();
 
 /** Live position and heading of every animal, for spacing, looking at each other and alarm responses. */
 export interface Agent {
-  species: SpeciesId;
+  species: SpeciesId | 'anzu';
   feet: Vector3[];
   landings: Vector3[];
   position: Vector3;
