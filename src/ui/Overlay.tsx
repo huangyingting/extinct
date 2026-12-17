@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useProgress } from '@react-three/drei';
 import {
-  Aperture, BookOpen, Check, ChevronDown, Eye, EyeOff, Footprints, MapPin,
+  Aperture, BookOpen, Check, ChevronDown, Eye, EyeOff, Footprints, MapPin, ChevronLeft, ChevronRight,
+  Feather, Waves, Turtle, Binoculars,
   Maximize, Minimize, Pause, Play, Scan, Volume2, VolumeX,
 } from 'lucide-react';
 import { defaultFocus, SCENES, SCENE_ORDER, subjectsFor, type SceneId } from '../data/scenes';
 import { SPECIES } from '../data/species';
-import { focusLabel, isFauna } from '../data/fauna';
+import { FAUNA, focusLabel, isFauna } from '../data/fauna';
 import { useApp } from '../state';
 import { CreditsPanel } from './CreditsPanel';
 import { ScenePanel } from './ScenePanel';
@@ -32,8 +33,10 @@ function Brand() {
 
 function Loader() {
   const { progress, errors } = useProgress();
-  return <div className="loader" role="status">
+  const scene = useApp((s) => s.scene);
+  return <div className="loader" role="status" style={{ backgroundImage: `linear-gradient(#07100fd9, #07100fbb), url(./chapters/${scene}.webp)` }}>
     <Brand />
+    <strong>{SCENES[scene].title}</strong>
     {errors.length ? <button onClick={() => location.reload()}>Scene unavailable · Retry</button> : <>
       <div className="loader-bar"><span style={{ width: `${progress}%` }} /></div>
       <span>Loading landscape · {Math.round(progress)}%</span>
@@ -48,20 +51,25 @@ function visit(id: SceneId) {
   setScene(id, defaultFocus(id));
 }
 
+function stepScene(direction: number) {
+  const next = SCENE_ORDER.indexOf(useApp.getState().scene) + direction;
+  visit(SCENE_ORDER[(next + SCENE_ORDER.length) % SCENE_ORDER.length]);
+}
+
+const number = (id: SceneId) => String(SCENE_ORDER.indexOf(id) + 1).padStart(2, '0');
+
 function Timeline() {
   const scene = useApp((s) => s.scene);
   const current = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     current.current?.scrollIntoView({ inline: 'center', block: 'nearest' });
-    const url = new URL(location.href);
-    url.searchParams.set('scene', scene);
-    history.replaceState(null, '', url);
   }, [scene]);
   return <nav className="timeline" aria-label="Scenes in time order">
     {SCENE_ORDER.map((id) => (
       <button key={id} ref={scene === id ? current : null} aria-pressed={scene === id}
         title={`${SCENES[id].subtitle} · ${SCENES[id].era}`} onClick={() => visit(id)}>
         <img src={`./chapters/${id}.webp`} alt="" />
+        <small aria-hidden>{number(id)}</small>
         <span>{SCENES[id].short}</span>
       </button>
     ))}
@@ -69,9 +77,10 @@ function Timeline() {
 }
 
 function AnimalControls() {
-  const { focus, follow, shot, behaviour, scene, setBehaviour, setShot, setFollow, setTour, setFocus, triggerAction } = useApp();
+  const { focus, follow, shot, behaviour, scene, setBehaviour, setShot, setFollow, setTour, setFocus, triggerAction, setPanel } = useApp();
   const [menu, open] = useState<'animal' | 'camera' | null>(null);
   const controls = useRef<HTMLDivElement>(null);
+  const icon = (id: typeof focus) => id === 'turtle' ? <Turtle /> : id === 'azhdarchid' ? <Feather /> : isFauna(id) ? <Waves /> : <Footprints />;
   useEffect(() => {
     const close = (event: Event) => {
       if (!controls.current?.contains(event.target as Node)) open(null);
@@ -85,21 +94,21 @@ function AnimalControls() {
     };
   }, []);
   return <div className="controls" ref={controls}>
-    <button aria-expanded={menu === 'animal'} onClick={() => open(menu === 'animal' ? null : 'animal')}>
-      <Footprints />{focusLabel(focus)}<ChevronDown />
+    <button aria-expanded={menu === 'animal'} onClick={() => { setPanel(null); open(menu === 'animal' ? null : 'animal'); }}>
+      {icon(focus)}{focusLabel(focus)}<ChevronDown />
     </button>
-    <button aria-label="Camera" aria-expanded={menu === 'camera'} onClick={() => open(menu === 'camera' ? null : 'camera')}>
+    <button aria-label="Camera" aria-expanded={menu === 'camera'} onClick={() => { setPanel(null); open(menu === 'camera' ? null : 'camera'); }}>
       <Aperture /><span>Camera</span><ChevronDown />
     </button>
-    {menu === 'animal' && <div className="popover">
-      <p className="eyebrow">Follow an animal</p>
+    {menu === 'animal' && <div className="popover animals">
+      <p className="eyebrow"><Binoculars />Follow an animal</p>
       {subjectsFor(SCENES[scene]).map((id) => (
         <button key={id} aria-pressed={focus === id && follow} onClick={() => {
           setTour(false); setFocus(id); open(null);
-        }}>{focusLabel(id)}{focus === id && follow && <Check />}</button>
+        }}>{icon(id)}{focusLabel(id)}{focus === id && follow && <Check />}</button>
       ))}
       {!isFauna(focus) && <>
-        <p className="eyebrow">Behaviour</p>
+        <p className="eyebrow">Lead animal</p>
         <div className="choices">
           {(['auto', 'walk', 'rest'] as const).map((id) => (
             <button key={id} aria-pressed={behaviour === id} onClick={() => setBehaviour(id)}>{id}</button>
@@ -122,11 +131,39 @@ function AnimalControls() {
 }
 
 export function Overlay({ ready }: { ready: boolean }) {
-  const { scene, panel, sound, tour, setPanel, setSound, setTour } = useApp();
+  const { scene, focus, follow, panel, sound, tour, setPanel, setSound, setTour } = useApp();
   const config = SCENES[scene];
   const outdoor = config.kind === 'outdoor';
+  const subtitle = outdoor && follow && config.camera.focus !== focus
+    ? `Following ${isFauna(focus) ? FAUNA[focus].scientific : SPECIES[focus].scientificName}`
+    : config.subtitle;
   const [hidden, hide] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [quiet, setQuiet] = useState(false);
+  useEffect(() => {
+    if (!tour || !ready) { setQuiet(false); return; }
+    let timer: number;
+    const wake = () => {
+      setQuiet(false);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setQuiet(true), 4000);
+    };
+    wake();
+    window.addEventListener('pointermove', wake);
+    window.addEventListener('pointerdown', wake);
+    window.addEventListener('keydown', wake);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointermove', wake);
+      window.removeEventListener('pointerdown', wake);
+      window.removeEventListener('keydown', wake);
+    };
+  }, [tour, ready, scene]);
+  useEffect(() => {
+    const url = new URL(location.href);
+    url.searchParams.set('scene', scene);
+    history.replaceState(null, '', url);
+  }, [scene]);
   useEffect(() => {
     const sync = () => setFullscreen(!!document.fullscreenElement);
     const key = (e: KeyboardEvent) => {
@@ -134,8 +171,7 @@ export function Overlay({ ready }: { ready: boolean }) {
       if (e.key === 'Escape') { hide(false); setPanel(null); }
       if (e.key.toLowerCase() === 'h') hide((value) => !value);
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        const next = SCENE_ORDER.indexOf(scene) + (e.key === 'ArrowRight' ? 1 : -1);
-        visit(SCENE_ORDER[(next + SCENE_ORDER.length) % SCENE_ORDER.length]);
+        stepScene(e.key === 'ArrowRight' ? 1 : -1);
       }
     };
     document.addEventListener('fullscreenchange', sync);
@@ -144,14 +180,19 @@ export function Overlay({ ready }: { ready: boolean }) {
       document.removeEventListener('fullscreenchange', sync);
       document.removeEventListener('keydown', key);
     };
-  }, [scene, setPanel]);
+  }, [setPanel]);
 
-  return <div className={`overlay${hidden ? ' hidden' : ''}`}>
+  return <div className={`overlay${hidden ? ' hidden' : ''}${quiet ? ' quiet' : ''}`}>
     {ready && <TourDriver />}
-    {ready && <div className="scene-fade" key={scene} aria-hidden />}
+    {ready && <div className="scene-fade" key={`${scene}-${focus}`} aria-hidden />}
     {hidden ? <button className="restore" title="Show controls (H)" onClick={() => hide(false)}><Eye /></button> : <>
       <header className="masthead">
         <Brand />
+        <div className="chapter-nav" role="group" aria-label="Chapter navigation">
+          <button title="Previous scene" onClick={() => stepScene(-1)}><ChevronLeft /></button>
+          <span>Chapter <b>{number(scene)}</b> / {String(SCENE_ORDER.length).padStart(2, '0')}</span>
+          <button title="Next scene" onClick={() => stepScene(1)}><ChevronRight /></button>
+        </div>
         <div className="tools">
           <button aria-label="Field guide" aria-expanded={!!panel} onClick={() => {
             setTour(false); setPanel(panel ? null : outdoor ? 'species' : 'scene');
@@ -168,9 +209,10 @@ export function Overlay({ ready }: { ready: boolean }) {
       </header>
       <div className="deck">
         <div className="scene-row">
-          <div className="caption" aria-live="polite">
+          <div className="caption" key={scene} aria-live="polite">
             <p className="eyebrow"><MapPin />{outdoor ? config.formation ?? 'Hell Creek Formation' : 'Smithsonian'}<b />{ageLabel(scene)}</p>
             <h1>{config.title}</h1>
+            <p className="subtitle">{subtitle}</p>
           </div>
           <div className="actions">
             {outdoor && <AnimalControls key={scene} />}

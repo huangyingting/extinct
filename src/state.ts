@@ -91,6 +91,7 @@ export const leaders = new Map<FocusId, Object3D>();
 /** Live position and heading of every animal, for spacing, looking at each other and alarm responses. */
 export interface Agent {
   species: SpeciesId;
+  feet: Vector3[];
   position: Vector3;
   /** Heading in radians; forward is (sin, 0, cos). */
   heading: number;

@@ -10,7 +10,8 @@ import { useApp } from './state';
 import { Overlay } from './ui/Overlay';
 
 for (const id of subjectsFor(SCENES[useApp.getState().scene])) {
-  useGLTF.preload(isFauna(id) ? FAUNA[id].model.url : SPECIES[id].model.url);
+  const url = isFauna(id) ? FAUNA[id].model.url : SPECIES[id].model.url;
+  if (url) useGLTF.preload(url);
 }
 
 /** `?debug` exposes the renderer and scene for headless inspection (pipeline/screenshot.mjs). */

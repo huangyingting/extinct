@@ -15,7 +15,8 @@ await new Promise((resolve) => setTimeout(resolve, 2500));
 
 const angle = process.env.ANGLE ?? 'swiftshader';
 const browser = await chromium.launch({
-  channel: (process.env.CHROME_CHANNEL ?? 'chrome') || undefined,
+  executablePath: process.env.CHROME_PATH,
+  channel: process.env.CHROME_PATH ? undefined : (process.env.CHROME_CHANNEL ?? 'chrome') || undefined,
   args: [`--use-angle=${angle}`, '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 const seconds = Number(process.env.SECONDS ?? 12);
@@ -26,13 +27,16 @@ const failures = [];
 
 try {
   for (const scene of ['morning', 'forest', 'dusk']) {
-    const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
+    const page = await browser.newPage({ viewport: { width: 480, height: 300 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`http://localhost:${port}/?scene=${scene}&debug`);
+    await page.goto(`http://localhost:${port}/?scene=${scene}&debug&quality=low`);
     await page.waitForFunction(() => !document.querySelector('.loader') && window.__dinos?.length, null, { timeout: 300000 });
-    await page.waitForTimeout(2000);
-    const result = await page.evaluate((ms) => new Promise((resolve) => {
+    // Run the real frame callbacks at a fixed rate without submitting GPU work.
+    // Otherwise software WebGL can produce zero eligible stance samples and falsely pass.
+    const result = await page.evaluate((duration) => {
+      window.__three.setFrameloop('never');
+      window.__three.gl.render = () => {};
       // Planted-foot slip read from the gait system itself: how fast each foot moves over the
       // ground while its leg is in stance (not swinging).
       const dinos = window.__dinos.filter((d) => d.bones.gait);
@@ -49,11 +53,11 @@ try {
       const prev = new Map();
       let tailMin = Infinity;
       let nan = 0;
-      let last = performance.now();
-      const end = last + ms;
-      const tick = (now) => {
-        const dt = (now - last) / 1000;
-        last = now;
+      const dt = 1 / 60;
+      const starts = dinos.map((d) => d.state.position.clone());
+      for (let frame = 1; frame <= duration / dt; frame++) {
+        window.__three.advance(window.__three.clock.elapsedTime + dt);
+        scene.updateMatrixWorld();
         scene.traverse((o) => { if (o.matrixWorld.elements.some((v) => !Number.isFinite(v))) nan++; });
         for (const t of tails) tailMin = Math.min(tailMin, t.o.getWorldPosition(new V()).y - t.r.position.y);
         for (const d of dinos) {
@@ -61,28 +65,30 @@ try {
             const key = `${d.id}:${leg.spec.contact}`;
             const p = leg.contact.getWorldPosition(new V());
             const q = prev.get(key);
-            if (q && q.planted && !leg.swinging && dt > 0 && dt < 0.1) {
+            if (q && q.planted && !leg.swinging) {
               if (!slip.has(d.id)) slip.set(d.id, []);
               slip.get(d.id).push(Math.hypot(p.x - q.p.x, p.z - q.p.z) / dt);
             }
             prev.set(key, { p, planted: !leg.swinging });
           }
         }
-        if (now < end) requestAnimationFrame(tick);
-        else resolve({
-          nan,
-          tailMin: tails.length ? +tailMin.toFixed(2) : null,
-          animals: [...slip].map(([name, values]) => {
-            const sorted = values.sort((x, y) => x - y);
-            return { name, samples: sorted.length, slipMedian: +sorted[sorted.length >> 1].toFixed(3), slipP90: +sorted[Math.floor(sorted.length * 0.9)].toFixed(3) };
-          }),
-        });
+      }
+      return {
+        nan,
+        count: dinos.length,
+        moved: dinos.some((d, i) => d.state.position.distanceTo(starts[i]) > 0.1),
+        tailMin: tails.length ? +tailMin.toFixed(2) : null,
+        animals: [...slip].map(([name, values]) => {
+          const sorted = values.sort((x, y) => x - y);
+          return { name, samples: sorted.length, slipMedian: +sorted[sorted.length >> 1].toFixed(3), slipP90: +sorted[Math.floor(sorted.length * 0.9)].toFixed(3) };
+        }),
       };
-      requestAnimationFrame(tick);
-    }), seconds * 1000);
+    }, seconds);
     console.log(scene, JSON.stringify(result));
     if (errors.length) failures.push(`${scene}: page errors: ${errors.join(' | ')}`);
     if (result.nan) failures.push(`${scene}: ${result.nan} NaN transforms`);
+    if (!result.moved) failures.push(`${scene}: no animal moved`);
+    if (result.animals.length !== result.count || result.animals.some((a) => a.samples < 30)) failures.push(`${scene}: insufficient foot samples`);
     if (result.tailMin !== null && result.tailMin < MIN_TAIL) failures.push(`${scene}: Triceratops tail tip down to ${result.tailMin} m`);
     for (const a of result.animals) {
       if (a.samples >= 30 && (a.slipMedian > MAX_SLIP || a.slipP90 > MAX_SLIP_P90)) failures.push(`${scene}: ${a.name} planted-foot slip median ${a.slipMedian}, p90 ${a.slipP90} m/s`);

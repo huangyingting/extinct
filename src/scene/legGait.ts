@@ -64,6 +64,9 @@ const _v = new Vector3();
 const _q = new Quaternion();
 const _p = new Quaternion();
 const _w = new Quaternion();
+const _endWorld = new Quaternion();
+const _rotation = new Quaternion();
+const _axis = new Vector3();
 
 /** Apply a world-space rotation to a bone (premultiplied in world space). */
 function rotateWorld(bone: Object3D, rotation: Quaternion) {
@@ -119,6 +122,10 @@ export class LegGait {
     return this.legs.length === this.spec.legs.length;
   }
 
+  get contacts() {
+    return this.legs.map((leg) => leg.foot);
+  }
+
   /** Step frequency at a given speed (cycles per second); the walk clip's rhythm is synced to it. */
   frequency(speed: number) {
     return this.stepLength(speed).f;
@@ -140,11 +147,12 @@ export class LegGait {
   }
 
   /** Place every foot as if the animal had been walking (call once the body is positioned). */
-  reset(body: Object3D, speed: number) {
-    const { step } = this.stepLength(Math.max(speed, this.spec.cruise * 0.5));
+  reset(body: Object3D, speed: number, cycle: number) {
+    this.cycle = cycle;
+    const { step } = this.stepLength(speed);
     for (const leg of this.legs) {
       const phase = (this.cycle + leg.spec.phase) % 1;
-      const along = phase < this.spec.duty ? 0.5 - phase / this.spec.duty : 0;
+      const along = phase < this.spec.duty ? 0.5 - phase / this.spec.duty : -0.5;
       this.landing(leg, body, step * 2 * along, leg.planted);
       leg.foot.copy(leg.planted);
       leg.swinging = false;
@@ -179,7 +187,9 @@ export class LegGait {
         const s = MathUtils.clamp((phase - duty) / (1 - duty), 0, 1);
         const e = s * s * (3 - 2 * s);
         leg.foot.lerpVectors(leg.swingFrom, leg.swingTo, e);
-        leg.foot.y += Math.sin(Math.PI * s) * leg.spec.lift;
+        // Ease into contact, with the highest clearance just before mid-swing.
+        const arc = 4 * s * (1 - s);
+        leg.foot.y += arc * arc * (1.18 - 0.36 * s) * leg.spec.lift;
       } else {
         if (leg.swinging) {
           leg.swinging = false;
@@ -206,11 +216,11 @@ export class LegGait {
 
   private solve(leg: Leg, body: Object3D, weight: number) {
     const { upper, lower, end, contact } = leg;
-    const before = [upper.quaternion.clone(), lower.quaternion.clone(), end.quaternion.clone()];
+    const before = weight < 0.999 ? [upper.quaternion.clone(), lower.quaternion.clone(), end.quaternion.clone()] : null;
 
     // Target for the end bone: the foot target minus the end->contact offset at the rest orientation.
     body.getWorldQuaternion(_q);
-    const endWorld = _q.clone().multiply(leg.restEnd);
+    const endWorld = _endWorld.copy(_q).multiply(leg.restEnd);
     setWorldQuaternion(end, endWorld);
     end.getWorldPosition(_c);
     contact.getWorldPosition(_v);
@@ -228,21 +238,21 @@ export class LegGait {
     const bcDir = _n.copy(_c).sub(_b).normalize();
     const current = Math.acos(MathUtils.clamp(ba.dot(bcDir), -1, 1));
     const wanted = Math.acos(MathUtils.clamp((ab * ab + bc * bc - reach * reach) / (2 * ab * bc), -1, 1));
-    const axis = new Vector3().crossVectors(ba, bcDir);
+    const axis = _axis.crossVectors(ba, bcDir);
     if (axis.lengthSq() < 1e-8) axis.set(1, 0, 0).applyQuaternion(_q);
     axis.normalize();
-    rotateWorld(lower, _w.setFromAxisAngle(axis, wanted - current).clone());
+    rotateWorld(lower, _rotation.setFromAxisAngle(axis, wanted - current));
 
     // Swing the upper limb so the chain points at the target.
     end.getWorldPosition(_c);
     const from = _v.copy(_c).sub(_a).normalize();
     const to = _n.copy(_t).sub(_a).normalize();
-    rotateWorld(upper, new Quaternion().setFromUnitVectors(from, to));
+    rotateWorld(upper, _rotation.setFromUnitVectors(from, to));
 
     // Keep the hand/foot at its rest orientation relative to the body.
     setWorldQuaternion(end, endWorld);
 
-    if (weight < 0.999) {
+    if (before) {
       upper.quaternion.copy(before[0].slerp(upper.quaternion, weight));
       lower.quaternion.copy(before[1].slerp(lower.quaternion, weight));
       end.quaternion.copy(before[2].slerp(end.quaternion, weight));

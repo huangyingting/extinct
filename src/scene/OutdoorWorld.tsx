@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Environment, OrbitControls, Sparkles } from '@react-three/drei';
+import { Environment, OrbitControls } from '@react-three/drei';
 import { Bloom, EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import { Color, DirectionalLight, Euler, LinearSRGBColorSpace, Object3D, PerspectiveCamera, Vector3 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { OutdoorScene } from '../data/scenes';
-import { focusSize, type FocusId } from '../data/fauna';
+import { focusSize } from '../data/fauna';
 import { leaders, useApp } from '../state';
 import { FOREST_CENTRE, setWorld, terrainHeight } from '../world/terrain';
-import { Flyer, Swimmer } from './Fauna';
+import { Flyer, Swimmer, Turtle } from './Fauna';
 import { Soundscape } from '../audio/Soundscape';
 import { Grade } from '../three/Grade';
 import { Birds } from './Birds';
 import { Dinosaur } from './Dinosaur';
+import { Dragonflies } from './Dragonflies';
 import { ImpactSky } from './ImpactSky';
 import { Terrain } from './Terrain';
 import { Vegetation } from './Vegetation';
@@ -42,7 +43,7 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
   const size = useThree((s) => s.size);
   const aspect = size.width / size.height;
   const subject = focusSize(focus);
-  const span = Math.max(subject.length, 2);
+  const span = Math.max(subject.length, 1.35);
   const distance = span * (shot === 'portrait' ? 1.55 : 3.2) * Math.max(1, 1.16 / aspect);
 
   // Anything followable: dinosaurs or the other animals.
@@ -79,6 +80,7 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
 
   // On switching to another animal, pull the camera in to a distance that suits its size.
   const reframe = useRef(0);
+  const lastSubject = useRef(focus);
   useEffect(() => {
     reframe.current = follow ? 1.5 : 0;
   }, [focus, shot, shotNonce, follow, distance]);
@@ -86,21 +88,23 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
   useFrame((_, dt) => {
     const c = controls.current;
     if (!c) return;
+    const cut = lastSubject.current !== focus && follow;
+    lastSubject.current = focus;
     if (reframe.current > 0) {
-      const elevation = shot === 'aerial' ? 0.92 : shot === 'wide' ? 0.26 : 0.07;
+      const elevation = shot === 'aerial' ? 0.92 : shot === 'wide' ? 0.26 : focus === 'turtle' ? 0.34 : 0.07;
       desired.setFromSphericalCoords(distance, Math.PI / 2 - elevation, c.getAzimuthalAngle()).add(c.target);
-      camera.position.lerp(desired, 1 - Math.exp(-4 * dt));
+      camera.position.lerp(desired, cut ? 1 : 1 - Math.exp(-3 * dt));
       reframe.current -= dt;
     }
     const leader = hasAnimals ? leaders.get(focus) : undefined;
     if (follow && leader) {
       desired.copy(leader.position);
       desired.y += subject.height * 0.55;
-      delta.copy(desired).sub(c.target).multiplyScalar(1 - Math.exp(-4 * dt));
+      delta.copy(desired).sub(c.target).multiplyScalar(cut ? 1 : 1 - Math.exp(-4 * dt));
       c.target.add(delta);
       camera.position.add(delta);
     }
-    const ground = Math.max(1, terrainHeight(camera.position.x, camera.position.z) + 1.4);
+    const ground = Math.max(-0.4, terrainHeight(camera.position.x, camera.position.z) + (focus === 'turtle' ? 0.22 : 1.4));
     if (camera.position.y < ground) camera.position.y = ground;
     camera.lookAt(c.target);
   });
@@ -175,13 +179,12 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
   // Everything below samples the terrain, so select the landscape before the children render.
   setWorld(scene.world ?? 'floodplain');
   const fogColor = useMemo(() => new Color().setRGB(...scene.fogColor, LinearSRGBColorSpace), [scene]);
-  const focus = useApp((s) => s.focus);
   const low = useApp((s) => s.quality === 'low');
   const seenLeader = new Set<string>();
   const rotation = useMemo(() => new Euler(0, scene.skyRotation ?? 0, 0), [scene]);
   const birdCentre = useMemo<[number, number]>(() => (scene.habitat === 'forest' ? FOREST_CENTRE : [0, 0]), [scene]);
-  // A little contrast and saturation by default; scenes override (the aftermath desaturates).
-  const g = { tint: '#ffffff', saturation: 0.1, contrast: 0.08, ...scene.grade };
+  // Keep bright leaves and skin muted under direct light.
+  const g = { tint: '#fffdf7', saturation: -0.06, contrast: 0.045, ...scene.grade };
   const grade = <Grade tint={g.tint} saturation={g.saturation} contrast={g.contrast} />;
   return (
     <>
@@ -216,11 +219,11 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
         );
       })}
       {scene.fauna?.map((f, i) => {
-        const Component = f.fauna === 'azhdarchid' ? Flyer : Swimmer;
+        const Component = f.fauna === 'azhdarchid' ? Flyer : f.fauna === 'turtle' ? Turtle : Swimmer;
         const leader = scene.fauna!.findIndex((other) => other.fauna === f.fauna) === i;
         return <Component key={`${scene.id}-${f.key}`} id={`${scene.id}-${f.key}`} fauna={f.fauna} path={f.path} start={f.start} speed={f.speed} level={f.level} leader={leader} />;
       })}
-      {scene.particles === 'spores' && scene.animals.length > 0 && <FocusSparkles focus={focus} />}
+      {scene.dragonflies && <Dragonflies forest={scene.habitat === 'forest'} />}
       {scene.impact && <ImpactSky />}
       <Soundscape scene={scene} />
       {scene.birds && <Birds count={scene.birds.count} height={scene.birds.height} centre={birdCentre} />}
@@ -233,19 +236,5 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
         <Vignette offset={0.25} darkness={0.45} />
       </EffectComposer>
     </>
-  );
-}
-
-/** Drifting spores and insects around the focused animal, lit by the low sun. */
-function FocusSparkles({ focus }: { focus: FocusId }) {
-  const group = useRef<Object3D>(null);
-  useFrame(() => {
-    const leader = leaders.get(focus);
-    if (leader && group.current) group.current.position.lerp(leader.position, 0.02);
-  });
-  return (
-    <object3D ref={group}>
-      <Sparkles count={140} scale={[50, 7, 50]} position-y={3.5} size={2.2} speed={0.25} opacity={0.55} color="#fff1cf" noise={1.2} />
-    </object3D>
   );
 }

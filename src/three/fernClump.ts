@@ -21,8 +21,8 @@ export function fernClump(source: Object3D, fronds = 7, segments = 3, seed = 3):
     const azimuth = (f / fronds) * Math.PI * 2 + random() * 0.6;
     const length = 0.8 + random() * 0.5;
     const width = length * 0.42;
-    const rise = 0.73 + random() * 0.55; // initial angle above horizontal (radians)
-    const droop = 0.3 + random() * 0.25;
+    const rise = 0.53 + random() * 0.72;
+    const droop = 0.29 + random() * 0.35;
     const dx = Math.cos(azimuth);
     const dz = Math.sin(azimuth);
     // Side vector across the frond, tilted a little so the blade is not edge-on to the sky.
@@ -41,7 +41,7 @@ export function fernClump(source: Object3D, fronds = 7, segments = 3, seed = 3):
         uvs.push(side < 0 ? 0 : 1, 1 - s); // glTF UVs: v = 0 is the top of the image (the frond tip)
         // Darker towards the crown: cheap ambient occlusion inside the clump.
         const shade = 0.45 + 0.55 * Math.min(1, s * 1.6);
-        colors.push(shade * 0.34, shade * 0.52, shade * 0.6);
+        colors.push(shade * 0.38, shade * 0.45, shade * 0.29);
       }
     }
     for (let i = 0; i < segments; i++) {

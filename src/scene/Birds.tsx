@@ -57,7 +57,11 @@ export function Birds({ count, centre, height }: { count: number; centre: [numbe
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float aFlap;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += aFlap * abs(transformed.x) * 0.9;');
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          if (abs(position.x) > 0.1) {
+            transformed.x *= cos(aFlap);
+            transformed.y += sin(aFlap) * abs(position.x);
+          }`);
     };
     material.customProgramCacheKey = () => 'bird-flap';
     const geometry = birdGeometry();
@@ -88,7 +92,8 @@ export function Birds({ count, centre, height }: { count: number; centre: [numbe
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
     birds.forEach((b, i) => {
-      b.angle += b.speed * Math.min(delta, 0.1);
+      const rate = b.speed * (1 + 0.24 * Math.sin(t * 0.42 + b.phase));
+      b.angle += rate * Math.min(delta, 0.1);
       position.set(
         b.centre.x + Math.cos(b.angle) * b.radius,
         b.centre.y + Math.sin(t * 0.3 + b.phase) * 3,
@@ -96,11 +101,11 @@ export function Birds({ count, centre, height }: { count: number; centre: [numbe
       );
       // Heading along the orbit, banked into the turn.
       const heading = Math.atan2(-Math.sin(b.angle) * Math.sign(b.speed), Math.cos(b.angle) * Math.sign(b.speed));
-      quaternion.setFromAxisAngle(UP, heading).multiply(bank.setFromAxisAngle(FORWARD, -0.35 * Math.sign(b.speed)));
+      quaternion.setFromAxisAngle(UP, heading).multiply(bank.setFromAxisAngle(FORWARD, Math.atan(b.radius * rate * Math.abs(rate) / 9.81)));
       mesh.setMatrixAt(i, matrix.compose(position, quaternion, scale));
       // Bursts of flapping between glides.
       const glide = Math.max(0, Math.sin(t * 0.35 + b.phase));
-      flap.setX(i, Math.sin(t * 9 + b.phase * 7) * glide);
+      flap.setX(i, 0.14 + Math.sin(t * (16 + 2 * Math.sin(b.phase)) + b.phase * 7) * glide * 0.85);
     });
     mesh.instanceMatrix.needsUpdate = true;
     flap.needsUpdate = true;

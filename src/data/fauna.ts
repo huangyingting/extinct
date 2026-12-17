@@ -5,7 +5,7 @@ import { SPECIES, type SpeciesId } from './species';
  * Animals that are not dinosaurs: pterosaurs, marine and freshwater reptiles. They lived alongside
  * the dinosaurs and are often mistaken for them, so every entry says which group it belongs to.
  */
-export type FaunaId = 'azhdarchid' | 'mosasaur' | 'champsosaurus' | 'alligator';
+export type FaunaId = 'azhdarchid' | 'mosasaur' | 'champsosaurus' | 'alligator' | 'turtle';
 
 export interface Fauna {
   id: FaunaId;
@@ -13,7 +13,7 @@ export interface Fauna {
   /** Scientific name of the animal shown (or the group, when the model is a stand-in). */
   scientific: string;
   group: string;
-  model: { url: string; length: number };
+  model: { url: string | null; length: number };
   /** One-line note on what the model is and how sure we are. */
   note: string;
 }
@@ -21,6 +21,14 @@ export interface Fauna {
 const m = assets.models;
 
 export const FAUNA: Record<FaunaId, Fauna> = {
+  turtle: {
+    id: 'turtle',
+    name: 'Freshwater turtle',
+    scientific: 'Baenidae',
+    group: 'An extinct family of freshwater turtles',
+    model: { url: null, length: 0.78 },
+    note: 'A partial skull from the Hell Creek Formation in North Dakota documents a baenid turtle. This original procedural model represents the family, not a particular species. Its size, scute pattern, colours and paddling behaviour are illustrative.',
+  },
   azhdarchid: {
     id: 'azhdarchid',
     name: 'Azhdarchid pterosaur',
@@ -68,10 +76,10 @@ export const isFauna = (id: FocusId): id is FaunaId => id in FAUNA;
 export function focusSize(id: FocusId): { length: number; height: number } {
   if (!isFauna(id)) return { length: SPECIES[id].model.lengthM, height: SPECIES[id].model.heightM };
   // Body height in the swimming or flying pose (the pterosaur's rest pose is upright).
-  const height = { azhdarchid: 1, mosasaur: 1.6, champsosaurus: 0.2, alligator: 0.45 }[id];
+  const height = { azhdarchid: 1, mosasaur: 1.6, champsosaurus: 0.2, alligator: 0.45, turtle: 0.13 }[id];
   return { length: FAUNA[id].model.length, height };
 }
 
 /** Short label for the focus buttons. */
 export const focusLabel = (id: FocusId) =>
-  isFauna(id) ? { azhdarchid: 'Pterosaur', mosasaur: 'Mosasaur', champsosaurus: 'Champsosaurus', alligator: 'Alligatoroid' }[id] : SPECIES[id].scientificName.split(' ')[0];
+  isFauna(id) ? { azhdarchid: 'Pterosaur', mosasaur: 'Mosasaur', champsosaurus: 'Champsosaurus', alligator: 'Alligatoroid', turtle: 'River turtle' }[id] : SPECIES[id].scientificName.split(' ')[0];

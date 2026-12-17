@@ -7,8 +7,9 @@ import type { Habitat, OutdoorScene } from '../data/scenes';
 import { fernClump } from '../three/fernClump';
 import { buildImpostors } from '../three/impostor';
 import { buildInstances, cullChunks, windUniforms, type InstanceOptions } from '../three/instancing';
-import { useApp } from '../state';
-import { distanceToLoop, fbm, FOREST_CENTRE, riverDistance, scatter, type Placement } from '../world/terrain';
+import { agents, useApp } from '../state';
+import { distanceToLoop, fbm, FOREST_CENTRE, mulberry32, riverDistance, scatter, terrainHeight, WATER_LEVEL, type Placement } from '../world/terrain';
+import { horsetails } from '../three/horsetails';
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const m = assets.models;
@@ -36,16 +37,16 @@ const broadleaf = (leafless: boolean) => (name: string) => !leafless || !/leaves
 const TREE: InstanceOptions = { castShadow: true, wind: 0.00035, tweak: foliage, tint: 0.14 };
 const FAR_TREE: InstanceOptions = { ...TREE, castShadow: false };
 const DEAD_TREE: InstanceOptions = { castShadow: true, tweak: bark, tint: 0.1 };
-const FERN: InstanceOptions = { castShadow: false, wind: 0.07, tweak: foliage, tint: 0.22, cullDistance: 110 };
+const FERN: InstanceOptions = { castShadow: false, wind: 0.07, tweak: foliage, tint: 0.22, cullDistance: 110, understorey: true };
 const BIG_FERN: InstanceOptions = { ...FERN, cullDistance: 55 };
 const SHRUB: InstanceOptions = { castShadow: false, wind: 0.05, tweak: foliage, tint: 0.2, cullDistance: 75 };
 const SOLID: InstanceOptions = { castShadow: true, tweak: bark, tint: 0.12 };
 
-const CLUMPS = [5, 6, 8].map((fronds, i) => (scene: Object3D) => fernClump(scene, fronds, 3, 11 + i * 17));
+const CLUMPS = [5, 7, 9].map((fronds, i) => (scene: Object3D) => fernClump(scene, fronds, 3, 11 + i * 17));
 
 interface Layer {
   key: string;
-  url: string;
+  url: string | null;
   placements: Placement[];
   options: InstanceOptions;
   /** Build the instanced object from the loaded model instead of using it directly. */
@@ -60,14 +61,14 @@ interface Layer {
  * flora, ferns and shrubs for the ground layer. There is deliberately no grass, and no boulders:
  * the floodplain was built of river sand and mud.
  */
-function layersFor(habitat: Habitat, paths: [number, number][][], low: boolean): Layer[] {
+function layersFor(habitat: Habitat, paths: [number, number][][], low: boolean, coast: boolean): Layer[] {
   const nearPath = (x: number, z: number, clearance: number) => paths.some((path) => distanceToLoop(path, x, z) < clearance);
   const grove = (x: number, z: number) =>
     clamp01(0.15 + fbm(x / 140 + 4, z / 140 - 2, 3) * 1.8 + (riverDistance(x, z) < 50 ? 0.35 : 0));
   // Broadleaf groves prefer the better-drained ground away from the channel.
   const broadleafGrove = (x: number, z: number) =>
     clamp01(0.1 + fbm(x / 110 - 9, z / 110 + 6, 3) * 2 + (riverDistance(x, z) > 45 ? 0.25 : -0.3));
-  const fernPatch = (x: number, z: number) => clamp01(0.8 + fbm(x / 26 - 8, z / 26 + 1, 3) * 1.6);
+  const fernPatch = (x: number, z: number) => clamp01(0.46 + fbm(x / 15 - 8, z / 15 + 1, 3) * 2.3);
   const shrubPatch = (x: number, z: number) => clamp01(0.3 + fbm(x / 34 + 3, z / 34 + 9, 3) * 2.2);
   const forest = (x: number, z: number) => {
     const d = Math.hypot(x - FOREST_CENTRE[0], z - FOREST_CENTRE[1]);
@@ -77,7 +78,7 @@ function layersFor(habitat: Habitat, paths: [number, number][][], low: boolean):
   const dead = habitat === 'aftermath';
   const thin = <T,>(list: T[], keep: number) => (low ? list.filter((_, i) => i % keep === 0) : list);
   const layers: Layer[] = [];
-  const add = (key: string, url: string, placements: Placement[], options: InstanceOptions, make?: Layer['make'], impostor = false) => {
+  const add = (key: string, url: string | null, placements: Placement[], options: InstanceOptions, make?: Layer['make'], impostor = false) => {
     if (low && options.cullDistance) options = { ...options, cullDistance: options.cullDistance * 0.65 };
     layers.push({ key, url, placements, options, make, impostor });
   };
@@ -114,12 +115,12 @@ function layersFor(habitat: Habitat, paths: [number, number][][], low: boolean):
   // Horizon trees are billboard impostors (two triangles each), so both quality tiers keep them,
   // and there can be more of them.
   const farCypress = scatter({
-    seed: 12, count: 260, radius: 680, scale: [0.6, 1.15],
+    seed: 12, count: 540, radius: 570, scale: [0.5, 1.18],
     density: (x, z) => (Math.hypot(x, z) < 230 ? 0 : clamp01(0.3 + grove(x, z))),
   });
   add('cypress-far', m['bald-cypress'].url, farCypress, dead ? { ...DEAD_TREE, include: cypress(true) } : { ...FAR_TREE, include: cypress(false) }, undefined, true);
   add('broadleaf-horizon', m.jacaranda_tree_far.url, scatter({
-    seed: 14, count: 160, radius: 650, scale: [0.6, 1.1],
+    seed: 14, count: 380, radius: 525, scale: [0.45, 1.18],
     density: (x, z) => (Math.hypot(x, z) < 220 ? 0 : broadleafGrove(x, z)),
   }), dead ? { ...DEAD_TREE, include: broadleaf(true) } : FAR_TREE, undefined, true);
 
@@ -130,11 +131,26 @@ function layersFor(habitat: Habitat, paths: [number, number][][], low: boolean):
     density: dead ? (x, z) => clamp01(0.55 + fernPatch(x, z) * 0.5) : fernPatch, sink: 0.05,
   }), 2), { ...FERN, cullDistance: 70 });
   // Dense, cheap fern carpet near the action: procedural clumps using the fern frond texture.
-  const carpet = thin(scatter({
-    seed: 26, count: dead ? 30000 : habitat === 'forest' ? 16000 : 24000, radius: 130, centre, scale: [0.8, 1.6],
+  const patches = scatter({
+    seed: 26, count: dead ? 5000 : habitat === 'forest' ? 3400 : 4200, radius: 119, centre, scale: [0.55, 1.65],
     density: dead ? (x, z) => clamp01(0.75 + fernPatch(x, z) * 0.4) : (x, z) => clamp01(fernPatch(x, z) * 1.2),
     sink: 0.03,
-  }), 2);
+  });
+  const random = mulberry32(114);
+  const carpet: Placement[] = [];
+  for (const patch of patches) {
+    carpet.push(patch);
+    for (let i = 0; i < 5; i++) {
+      const angle = random() * Math.PI * 2;
+      const radius = 0.32 + random() * 1.36;
+      const x = patch.x + Math.cos(angle) * radius;
+      const z = patch.z + Math.sin(angle) * radius;
+      const scale = patch.scale * (0.32 + random() * 0.58);
+      if (low && i > 2) continue;
+      const y = terrainHeight(x, z);
+      if (y > WATER_LEVEL) carpet.push({ x, y: y - 0.025, z, scale, rotation: angle });
+    }
+  }
   // Three clump shapes so neighbours differ.
   for (const variant of [0, 1, 2]) {
     add(`fern-carpet-${variant}`, m['fern-treeit'].url, carpet.filter((_, i) => i % 3 === variant), { ...FERN, cullDistance: 85, tint: 0.32 }, CLUMPS[variant]);
@@ -144,8 +160,14 @@ function layersFor(habitat: Habitat, paths: [number, number][][], low: boolean):
     density: fernPatch, avoid: (x, z) => nearPath(x, z, 3), sink: 0.05,
   }), 2), BIG_FERN);
   if (!dead) {
+    if (!coast && habitat !== 'forest') {
+      add('horsetails', null, thin(scatter({
+        seed: 87, count: 1150, radius: 155, minRiverDistance: 18, maxRiverDistance: 33,
+        density: (x, z) => clamp01(0.34 + fbm(x / 7, z / 8, 2) * 2), scale: [0.45, 1.35], sink: 0.03,
+      }), 2), { wind: 0.035, tint: 0.38, cullDistance: 55, understorey: true });
+    }
     add('shrubs', m.shrub_02.url, thin(scatter({
-      seed: 23, count: habitat === 'forest' ? 260 : 200, radius: 140, centre, scale: [0.8, 1.5],
+      seed: 23, count: habitat === 'forest' ? 360 : 260, radius: 120, centre, scale: [0.85, 1.9],
       density: habitat === 'forest' ? (x, z) => clamp01(forest(x, z) + shrubPatch(x, z) * 0.4) : shrubPatch,
       avoid: (x, z) => nearPath(x, z, 3.5), sink: 0.05,
     }), 2), SHRUB);
@@ -174,17 +196,21 @@ function layersFor(habitat: Habitat, paths: [number, number][][], low: boolean):
   return layers;
 }
 
-function Instanced({ name, url, placements, options, make, impostor, light }: Omit<Layer, 'key'> & { name: string; light: Color }) {
+type LayerProps = Omit<Layer, 'key' | 'url'> & { name: string; light: Color };
+
+function ModelLayer({ url, ...props }: LayerProps & { url: string }) {
   const { scene } = useGLTF(url);
+  return <Instanced {...props} scene={scene} />;
+}
+
+function Instanced({ name, scene, placements, options, make, impostor, light }: LayerProps & { scene?: Object3D }) {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
-  const group = useMemo(
-    () =>
-      impostor
-        ? buildImpostors(gl, scene, placements, { include: options.include, light, tint: options.tint })
-        : buildInstances(make ? make(scene) : scene, placements, options),
-    [scene, placements, options, make, impostor, gl, light],
-  );
+  const group = useMemo(() => {
+    if (!scene) return buildInstances(horsetails(), placements, options);
+    if (impostor) return buildImpostors(gl, scene, placements, { include: options.include, light, tint: options.tint });
+    return buildInstances(make ? make(scene) : scene, placements, options);
+  }, [scene, placements, options, make, impostor, gl, light]);
   group.name = name;
   useFrame(() => {
     if (options.cullDistance) cullChunks(group as never, camera.position, options.cullDistance);
@@ -208,7 +234,7 @@ function Instanced({ name, url, placements, options, make, impostor, light }: Om
 
 export function Vegetation({ scene }: { scene: OutdoorScene }) {
   const low = useApp((s) => s.quality === 'low');
-  const layers = useMemo(() => layersFor(scene.habitat, [...new Set(scene.animals.map((a) => a.path))], low), [scene, low]);
+  const layers = useMemo(() => layersFor(scene.habitat, [...new Set(scene.animals.map((a) => a.path))], low, scene.world === 'coast'), [scene, low]);
   // Light for the impostors' baked texture: sun colour and strength plus sky fill, roughly matching
   // how the meshes are lit at that distance (fog does most of the work beyond 200 m).
   const light = useMemo(
@@ -217,12 +243,19 @@ export function Vegetation({ scene }: { scene: OutdoorScene }) {
   );
   useFrame((_, delta) => {
     windUniforms.uTime.value += delta;
+    let i = 0;
+    const animals = windUniforms.uAnimals.value;
+    for (const { position, heading } of agents.values()) {
+      if (i >= animals.length) break;
+      animals[i++].set(position.x, position.z, Math.sin(heading), Math.cos(heading));
+    }
+    while (i < animals.length) animals[i++].set(9999, 9999, 0, 1);
   });
   return (
     <>
-      {layers.map((layer) => (
-        <Instanced key={layer.key} name={layer.key} url={layer.url} placements={layer.placements} options={layer.options} make={layer.make} impostor={layer.impostor} light={light} />
-      ))}
+      {layers.map(({ key, url, ...layer }) => url
+        ? <ModelLayer key={key} name={key} url={url} {...layer} light={light} />
+        : <Instanced key={key} name={key} {...layer} light={light} />)}
     </>
   );
 }

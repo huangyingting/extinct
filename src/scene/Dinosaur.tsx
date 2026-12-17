@@ -299,6 +299,7 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     lookAgent: '' as string,
     nextLook: 0,
     alarmCooldown: 0,
+    alarmDelay: -1,
     /** Watch pose (head up) blend during pauses, and when to toggle it next. */
     watching: false,
     watchWeight: 0,
@@ -310,7 +311,7 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
   const focus = useApp((s) => s.focus);
   const requested = useApp((s) => s.behaviour);
   const actionNonce = useApp((s) => s.actionNonce);
-  const override = species === focus ? requested : 'auto';
+  const override = leader && species === focus ? requested : 'auto';
   const overrideRef = useRef(override);
   overrideRef.current = override;
 
@@ -360,7 +361,7 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     const next = track[(s.index + 4) % track.length];
     s.heading = Math.atan2(next.x - s.position.x, next.z - s.position.z);
     s.tail = bones.tail.map(() => ({ yaw: { x: 0, v: 0 }, pitch: { x: 0, v: 0 } }));
-    const startTravel = random() < 0.55;
+    const startTravel = random() < (leader || species === 'trex' ? 0.55 : 0.32);
     beginMode(startTravel ? 'travel' : 'pause');
     s.timer = random() * s.duration * 0.7;
     s.gait = startTravel ? 1 : 0;
@@ -372,13 +373,17 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
       clip.setEffectiveWeight(0);
     }
     place(0, true);
-    bones.gait?.reset(root.current!, s.speed);
-    const agent: Agent = { species, position: s.position, heading: s.heading };
+    s.nextWatch = range([3, 10]);
+    s.watching = !startTravel && phase % 3 === 1;
+    s.nextLook = range([0.5, 4]);
+    bones.gait?.reset(root.current!, s.speed, walk ? walk.time / walk.getClip().duration : 0);
+    const self = root.current!;
+    const agent: Agent = { species, position: s.position, heading: s.heading, feet: bones.gait?.contacts ?? [] };
     agents.set(id, agent);
     if (leader) leaders.set(species, root.current!);
     return () => {
       agents.delete(id);
-      if (leader && leaders.get(species) === root.current) leaders.delete(species);
+      if (leader && leaders.get(species) === self) leaders.delete(species);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actions, track]);
@@ -402,7 +407,7 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
 
   // User-requested action (roar / look up) for the focused species.
   useEffect(() => {
-    if (actionNonce > 0 && species === focus) beginMode('action');
+    if (actionNonce > 0 && leader && species === focus) beginMode('action');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actionNonce]);
 
@@ -498,7 +503,13 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
         if (agent.species === 'trex' && agent.position.distanceTo(s.position) < 60) alarm = key;
       }
     }
-    if (alarm && s.alarmCooldown <= 0 && s.mode !== 'action') {
+    if (!alarm) s.alarmDelay = -1;
+    else if (s.alarmCooldown <= 0 && s.mode !== 'action') {
+      if (s.alarmDelay < 0) s.alarmDelay = range([0.15, 2.4]);
+      s.alarmDelay = Math.max(0, s.alarmDelay - dt);
+    }
+    if (alarm && s.alarmDelay === 0) {
+      s.alarmDelay = -1;
       s.alarmCooldown = 30;
       s.lookTargetKind = 'agent';
       s.lookAgent = alarm;
@@ -542,11 +553,12 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
       const ahead = (_v.x * Math.sin(s.heading) + _v.z * Math.cos(s.heading)) / (d || 1);
       if (ahead > 0.6 && d < 12) spacing = Math.min(spacing, MathUtils.clamp((d - 5) / 7, 0, 1));
     }
-    const target = gait.cruise * g * bend * spacing;
+    const pace = 0.93 + 0.055 * Math.sin(phase + s.clock * 0.48) + 0.035 * Math.sin(phase * 1.7);
+    const target = gait.cruise * pace * g * bend * spacing;
     s.speed = damp(s.speed, target, 2.5, dt);
     // Turning needs forward motion (the walk has no turn-on-the-spot); limit the rate by the turn radius.
     const turningOnSpot = sharp && travelling;
-    const maxRate = s.speed / gait.minTurnRadius + 0.015 + (turningOnSpot ? 0.28 : 0);
+    const maxRate = s.speed / gait.minTurnRadius + (turningOnSpot ? 0.28 : 0);
     const turn = MathUtils.clamp(error * 1.6, -maxRate, maxRate);
     s.heading = wrapAngle(s.heading + turn * dt);
     s.yawRate = damp(s.yawRate, turn, 4, dt);
@@ -604,7 +616,8 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     for (const { bone, share } of bones.spine) rotateBone(bone, UP, bendAngle * share, body);
 
     // Breathing: slow chest rise, deeper at rest.
-    if (bones.chest) rotateBone(bones.chest, RIGHT, Math.sin(s.clock * (species === 'trex' ? 1.3 : 1.7)) * 0.012 * (1.3 - walkWeight), body);
+    const breath = s.clock * (species === 'trex' ? 1.3 : 1.7) + phase + 0.25 * Math.sin(s.clock * 0.45);
+    if (bones.chest) rotateBone(bones.chest, RIGHT, Math.sin(breath) * 0.012 * (1.3 - walkWeight), body);
 
     // Head look-at: the target in the body frame becomes yaw/pitch, sprung and split over the neck.
     let targetYaw = 0;
@@ -635,7 +648,11 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     // While walking, anticipate the turn with the head.
     targetYaw = MathUtils.clamp(targetYaw + s.yawRate * 0.9, -rigSpec.lookYaw, rigSpec.lookYaw);
     targetPitch = MathUtils.clamp(targetPitch, -rigSpec.lookPitch, rigSpec.lookPitch * 0.8);
-    if (grazing) targetPitch = 0; // grazing keeps the head low
+    if (grazing) {
+      const bite = s.clock * 2.2 + phase;
+      targetYaw = 0.26 * Math.sin(bite * 0.31);
+      targetPitch = 0.075 * Math.cos(bite) - 0.035;
+    }
     s.lookWeight = damp(s.lookWeight, weight, 2, dt);
     springTo(s.lookYaw, targetYaw, 18, 8.5, dt);
     springTo(s.lookPitch, targetPitch, 18, 8.5, dt);
@@ -650,7 +667,8 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     bones.tail.forEach((bone, i) => {
       const t = i / Math.max(tailCount - 1, 1);
       const spring = s.tail[i];
-      const yawTarget = -s.yawRate * (0.16 + 0.1 * t) + Math.sin(stride + 1.2 + t * 1.4) * (rigSpec.tailSway / tailCount) * 2 * walkWeight;
+      const idle = Math.sin(breath * 0.55 - t * 1.8) * 0.026 * t * (1 - walkWeight);
+      const yawTarget = idle - s.yawRate * (0.16 + 0.1 * t) + Math.sin(stride + 1.2 + t * 1.4) * (rigSpec.tailSway / tailCount) * 2 * walkWeight;
       const pitchTarget = Math.sin(stride * 2 + t * 1.1) * 0.012 * walkWeight;
       const stiffness = 30 / (1 + t * 1.6);
       springTo(spring.yaw, yawTarget, stiffness, 2 * Math.sqrt(stiffness) * 0.55, dt);

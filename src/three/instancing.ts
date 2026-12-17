@@ -11,23 +11,28 @@ import {
   Object3D,
   Quaternion,
   Vector3,
+  Vector4,
 } from 'three';
 import type { Placement } from '../world/terrain';
 
 /** Shared clock for every wind-animated material. */
-export const windUniforms = { uTime: { value: 0 } };
+export const windUniforms = {
+  uTime: { value: 0 },
+  uAnimals: { value: Array.from({ length: 6 }, () => new Vector4(9999, 9999, 0, 1)) },
+};
 
 /**
  * Adds a cheap vertex sway to foliage. Displacement grows with the square of the
  * vertex height (geometry is baked so local Y is metres above the plant's base)
  * and is phase-shifted by each instance's world position.
  */
-export function addWind(material: Material, strength: number) {
+export function addWind(material: Material, strength: number, understorey = false) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniforms.uTime;
+    shader.uniforms.uAnimals = windUniforms.uAnimals;
     shader.uniforms.uWind = { value: strength };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uWind;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uWind;\nuniform vec4 uAnimals[6];')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -40,10 +45,27 @@ export function addWind(material: Material, strength: number) {
                    + sin(uTime * 3.1 + windOrigin.z * 0.51 + position.x * 0.8) * 0.25;
         float bend = uWind * transformed.y * transformed.y;
         transformed.x += sway * bend;
-        transformed.z += sway * bend * 0.6;`,
+        transformed.z += sway * bend * 0.6;
+        ${understorey ? `
+        // Bend the understorey around a short capsule along the animal's body.
+        float press = 0.0;
+        for (int i = 0; i < 6; ++i) {
+          vec2 d = windOrigin.xz - uAnimals[i].xy;
+          vec2 axis = uAnimals[i].zw;
+          d -= axis * clamp(dot(axis, d), -1.65, 1.15);
+          press = max(press, 1.0 - smoothstep(0.45, 3.6, dot(d, d)));
+        }
+        transformed.y *= 1.0 - press * 0.8;
+        transformed.xz *= 1.0 + press * 0.2;` : ''}`,
       );
+    if (understorey) {
+      // Thin fronds transmit sunlight, unlike an opaque two-sided card.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `
+        #include <normal_fragment_begin>
+        if (!gl_FrontFacing) normal = -normal;`);
+    }
   };
-  material.customProgramCacheKey = () => `wind-${strength}`;
+  material.customProgramCacheKey = () => `wind-${strength}-${understorey}`;
 }
 
 /** Copy an attribute to plain floats (meshopt/quantized sources use normalized ints). */
@@ -71,6 +93,7 @@ export interface InstanceOptions {
   castShadow?: boolean;
   receiveShadow?: boolean;
   wind?: number;
+  understorey?: boolean;
   /** Adjust imported materials, e.g. to tone down glossy foliage. */
   tweak?: (material: MeshStandardMaterial) => void;
   /** Keep only sub-meshes whose material name passes, e.g. to drop foliage from dead trees. */
@@ -136,7 +159,7 @@ export function buildInstances(scene: Object3D, placements: Placement[], options
     const geometry = bakeGeometry(mesh, new Matrix4().multiplyMatrices(rootInverse, mesh.matrixWorld));
     const material = (mesh.material as MeshStandardMaterial).clone();
     options.tweak?.(material);
-    if (options.wind) addWind(material, options.wind);
+    if (options.wind) addWind(material, options.wind, options.understorey);
     for (const cell of chunks) {
       const instanced = new InstancedMesh(geometry, material, cell.length);
       cell.forEach((p, i) => {

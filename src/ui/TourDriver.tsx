@@ -9,12 +9,15 @@ export function TourDriver() {
   useEffect(() => {
     if (!tour) return;
     const species = subjectsFor(SCENES[scene]);
+    const cutaway = scene === 'morning' ? 'turtle' : scene === 'forest' ? 'azhdarchid' : scene === 'dusk' ? 'alligator' : undefined;
     const timers: number[] = [];
     if (species.length) {
       timers.push(window.setTimeout(() => useApp.setState({ shot: 'wide', follow: true }), 8000));
       timers.push(window.setTimeout(() => {
         const { focus } = useApp.getState();
-        useApp.setState({ shot: 'portrait', focus: species[(species.indexOf(focus) + 1) % species.length] });
+        const next = cutaway && focus !== cutaway && species.includes(cutaway)
+          ? cutaway : species[(species.indexOf(focus) + 1) % species.length];
+        useApp.setState({ shot: 'portrait', focus: next });
       }, 15000));
     }
     timers.push(window.setTimeout(() => {

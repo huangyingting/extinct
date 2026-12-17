@@ -217,7 +217,7 @@ Animals no longer run fixed walk/stop timers along a rigid curve. `src/scene/Din
 | *Triceratops* (body ≈ 0.95 m/s) | median 1.17 m/s (feet skating faster than the body) | median 0–0.02 m/s |
 | *T. rex* (body ≈ 1.47 m/s) | n/a (previous speeds differed) | median 0.08 m/s with the clip legs; 0 m/s with procedural legs |
 
-`npm run verify:motion` repeats this check in the morning, forest and dusk scenes, reading stance from the gait system. It fails on stance slip above 0.05 m/s (median) or 0.2 m/s (90th percentile), a *Triceratops* tail tip below 0.3 m, NaN transforms or page errors. Its runs caught the alert-deceleration slip, the front-foot reach problem and the hip-lift drag described above.
+`npm run verify:motion` repeats this check in the morning, forest and dusk scenes, reading stance from the gait system. After loading each scene, it advances the animation callbacks at a fixed 60 Hz without submitting further GPU draws. This measures motion, not rendering speed. It fails if nothing moves, stance samples are missing, slip exceeds 0.05 m/s (median) or 0.2 m/s (90th percentile), a *Triceratops* tail tip drops below 0.3 m, or transforms or page scripts fail. Set `CHROME_PATH` to select a browser executable.
 
 ## Pterosaurs and aquatic reptiles
 

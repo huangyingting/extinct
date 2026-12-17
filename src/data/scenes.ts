@@ -89,8 +89,7 @@ export interface OutdoorScene extends SceneBase {
   waterTint: string;
   /** 0..1 pale clay layer over the ground (the K–Pg boundary clay). */
   boundaryClay?: number;
-  /** Airborne particles near the camera. */
-  particles: 'spores' | 'spherules' | 'none';
+  dragonflies?: boolean;
   /** Re-entering ejecta streaks and a seiche surge in the river (impact scene only). */
   impact?: boolean;
   /** Procedural soundscape levels (see audio/ambience.ts). */
@@ -132,11 +131,13 @@ const soarDusk = loop(-60, 0, 120, 90, 12, 10);
 const soarForest = loop(118, -110, 120, 90, 12, 10);
 const riverSwimA = riverLoop(-110, 40, -5, 5, 16);
 const riverSwimB = riverLoop(-30, 130, -6, 4, 16);
+const shallows = riverLoop(-95, -20, 13, 17, 18);
 const seaSwimA = loop(coastX(0) - 110, -20, 70, 45, 14, 6);
 const seaSwimB = loop(coastX(60) - 160, 60, 90, 60, 14, 8);
 const soarCoast = loop(coastX(0) - 20, 0, 140, 100, 12, 12);
 
 const references = {
+  turtle: { label: 'Lyson & Joyce 2010, A new baenid turtle from the Hell Creek Formation of North Dakota', url: 'https://doi.org/10.1080/02724631003618389' },
   hellCreekFlora: { label: 'Johnson 2002, Megaflora of the Hell Creek and lower Fort Union Formations (GSA Special Paper 361)', url: 'https://doi.org/10.1130/0-8137-2361-2.329' },
   wilfJohnson: { label: 'Wilf & Johnson 2004, Land plant extinction at the end of the Cretaceous: the North Dakota megafloral record (Paleobiology)', url: 'https://doi.org/10.1666/0094-8373(2004)030%3C0347:LPEATE%3E2.0.CO;2' },
   fastovsky: { label: 'Fastovsky & Bercovici 2016, The Hell Creek Formation and its contribution to the Cretaceous–Paleogene extinction: a short primer (Cretaceous Research)', url: 'https://doi.org/10.1016/j.cretres.2015.07.007' },
@@ -155,6 +156,10 @@ const references = {
 } satisfies Record<string, Reference>;
 
 const riverFauna: SceneNote[] = [
+  {
+    basis: 'staging',
+    text: 'Dragonfly-like insects and patches of horsetails suggest life around wet ground. Their exact species, abundance and flight paths are not known for this spot.',
+  },
   {
     basis: 'evidence',
     text: 'Hell Creek river deposits are full of non-dinosaur reptiles: the long-snouted Champsosaurus, crocodilians such as Brachychampsa, turtles, and fish. None of them are dinosaurs.',
@@ -203,7 +208,6 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     fogColor: [0.55, 0.66, 0.8],
     fogDensity: 0.0012,
     waterTint: '#2a4a52',
-    particles: 'none',
     ambience: { wind: 0.8, river: 1, insects: 0.15, rumble: 0 },
     birds: { count: 8, height: [15, 40] },
     camera: { offset: [16, 3.5, 10], focus: 'mosasaur' },
@@ -248,7 +252,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     birds: { count: 10, height: [22, 55] },
     ambience: { wind: 0.5, river: 0.6, insects: 0.5, rumble: 0 },
     short: 'Floodplain',
-    subtitle: 'Triceratops feeding on the river floodplain',
+    subtitle: 'A group of Triceratops on the river floodplain',
     era: 'Late Maastrichtian · c. 66.1 Ma',
     hdri: assets.hdri.citrus_orchard_puresky.url,
     sunDirection: [-0.56, 0.42, 0.86],
@@ -259,10 +263,11 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     fogColor: [0.78, 0.69, 0.54],
     fogDensity: 0.0036,
     waterTint: '#3a3a2c',
-    particles: 'spores',
+    dragonflies: true,
     camera: { offset: [-12, 2.6, 5], focus: 'triceratops' },
     fauna: [
       { key: 'champso-a', fauna: 'champsosaurus', path: riverSwimA, start: 0.1, speed: 0.9, level: 0.05 },
+      { key: 'turtle', fauna: 'turtle', path: shallows, start: 0.27, speed: 0.32, level: 0.038 },
       { key: 'champso-b', fauna: 'champsosaurus', path: riverSwimA, start: 0.55, speed: 0.8, level: 0.05 },
       { key: 'gator', fauna: 'alligator', path: riverSwimB, start: 0.3, speed: 0.6, level: 0.1 },
       { key: 'azhdarchid', fauna: 'azhdarchid', path: soarMorning, start: 0, speed: 11, level: 38 },
@@ -272,7 +277,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
       { key: 'trike-b', species: 'triceratops', path: herdPath, start: 0.01, phase: 7, lateral: 2.5 },
       { key: 'trike-c', species: 'triceratops', path: herdPath, start: 0.12, phase: 13, lateral: 0 },
       { key: 'trike-d', species: 'triceratops', path: innerHerdPath, start: 0.022, phase: 19 },
-      { key: 'trike-e', species: 'triceratops', path: innerHerdPath, start: 0.09, phase: 23 },
+      { key: 'trike-e', species: 'triceratops', path: innerHerdPath, start: 0.096, phase: 23, lateral: -2.1 },
       { key: 'rex-far', species: 'trex', path: farHerdPath, start: 0.3, phase: 4 },
     ],
     notes: [
@@ -280,10 +285,10 @@ export const SCENES: Record<SceneId, SceneConfig> = {
       ...riverFauna,
       {
         basis: 'staging',
-        text: 'Most Triceratops are found as isolated skeletons. Showing three together is a staging choice, not a claim that they lived in herds.',
+        text: 'Most Triceratops are found as isolated skeletons. Showing five together is a staging choice, not a claim that they lived in herds.',
       },
     ],
-    references: [references.pearson, references.infernodrakon, references.hellCreekFlora, references.fastovsky],
+    references: [references.turtle, references.pearson, references.infernodrakon, references.hellCreekFlora, references.fastovsky],
   },
   forest: {
     id: 'forest',
@@ -304,7 +309,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     fogColor: [0.5, 0.6, 0.66],
     fogDensity: 0.0028,
     waterTint: '#33352a',
-    particles: 'spores',
+    dragonflies: true,
     camera: { offset: [-20, 2.4, 12], focus: 'trex' },
     fauna: [{ key: 'azhdarchid', fauna: 'azhdarchid', path: soarForest, start: 0.4, speed: 11, level: 48 }],
     animals: [
@@ -344,11 +349,12 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     fogColor: [0.6, 0.45, 0.38],
     fogDensity: 0.0019,
     waterTint: '#352f26',
-    particles: 'spores',
+    dragonflies: true,
     camera: { offset: [15, 2.0, -20], focus: 'trex' },
     fauna: [
       { key: 'champso', fauna: 'champsosaurus', path: riverSwimB, start: 0.2, speed: 0.8, level: 0.05 },
       { key: 'gator-a', fauna: 'alligator', path: riverSwimA, start: 0.4, speed: 0.6, level: 0.1 },
+      { key: 'turtle', fauna: 'turtle', path: shallows, start: 0.78, speed: 0.26, level: 0.035 },
       { key: 'gator-b', fauna: 'alligator', path: riverSwimB, start: 0.7, speed: 0.5, level: 0.1 },
       { key: 'azhdarchid', fauna: 'azhdarchid', path: soarDusk, start: 0.6, speed: 10, level: 32 },
     ],
@@ -365,7 +371,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
         text: 'Tyrannosaurus and Triceratops are the two most common large dinosaurs in Hell Creek rocks, and Triceratops bones with healed tyrannosaur bite marks show the two met.',
       },
     ],
-    references: [references.pearson, references.infernodrakon, references.hellCreekFlora, references.fastovsky],
+    references: [references.turtle, references.pearson, references.infernodrakon, references.hellCreekFlora, references.fastovsky],
   },
   impact: {
     id: 'impact',
@@ -387,7 +393,6 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     backgroundIntensity: 0.85,
     grade: { tint: '#ffd2b0', saturation: -0.05 },
     waterTint: '#3b3428',
-    particles: 'spherules',
     impact: true,
     camera: { offset: [-16, 2.0, 10], focus: 'triceratops' },
     animals: [
@@ -445,7 +450,6 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     grade: { tint: '#e6e4df', saturation: -0.38 },
     waterTint: '#33322c',
     boundaryClay: 0.5,
-    particles: 'none',
     camera: { offset: [20, 2.4, 12], target: [riverX(0) + 22, -8] },
     emptyNote: 'Non-avian dinosaurs do not occur above the boundary clay. Champsosaurs and crocodilians survived.',
     // Champsosaurs and crocodilians survived; pterosaurs did not.
