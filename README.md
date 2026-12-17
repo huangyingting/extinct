@@ -1,11 +1,11 @@
 # Lost World
 
-[Explore **Lost World**](https://huangyingting.github.io/extinct/) in a WebGL 2 browser. Follow a herd of *Triceratops*, track *Tyrannosaurus* through the forest, or watch the landscape change across the end-Cretaceous extinction.
+[Explore **Lost World**](https://lostworld.genisisiq.com/) in a WebGL 2 browser. Follow a herd of *Triceratops*, track *Tyrannosaurus* through the forest, or watch the landscape change across the end-Cretaceous extinction.
 
 ## Play or watch
 
 - **Watch tour** cycles through eight scenes, cutting from large dinosaurs to smaller animals. Controls fade after four seconds; move the pointer or tap to reveal them. Drag to take over.
-- **[Horsetail Marsh](https://huangyingting.github.io/extinct/?scene=marsh)** follows *Anzu wyliei* along a muddy river bend. Select **Anzu → Look around** to see the crest and feathered forelimbs in motion.
+- **[Horsetail Marsh](https://lostworld.genisisiq.com/?scene=marsh)** follows *Anzu wyliei* along a muddy river bend. Select **Anzu → Look around** to see the crest and feathered forelimbs in motion.
 - **Animal menu** selects a species to follow. Try **River turtle** or **Gar** on the morning floodplain or at dusk. Walk, rest and one-shot actions affect the lead dinosaur, not its whole group.
 - **Camera** switches between close follow, wide, aerial and free orbit. For dinosaurs, **Head study** follows the skull and **Footsteps** frames the legs. Try **Footsteps** at the start of Morning Floodplain to see the herd wading. Drag to orbit, scroll or pinch to zoom, and right-drag or use two fingers to pan in free orbit.
 - **Scene strip** or left/right arrows change chapters. Press **H** to hide or restore the interface, or **Esc** to close a panel.
