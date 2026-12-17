@@ -1,6 +1,6 @@
-# Extinct — Lost World 66
+# Lost World
 
-[Explore **Extinct — Lost World 66**](https://huangyingting.github.io/extinct/) in a WebGL 2 browser. Follow a herd of *Triceratops*, track *Tyrannosaurus* through the forest, or watch the landscape change across the end-Cretaceous extinction.
+[Explore **Lost World**](https://huangyingting.github.io/extinct/) in a WebGL 2 browser. Follow a herd of *Triceratops*, track *Tyrannosaurus* through the forest, or watch the landscape change across the end-Cretaceous extinction.
 
 ## Play or watch
 

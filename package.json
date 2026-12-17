@@ -1,9 +1,9 @@
 {
-  "name": "extinct-lost-world-66",
+  "name": "lost-world",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Extinct — Lost World 66: an interactive, evidence-led reconstruction of Hell Creek",
+  "description": "Lost World: an interactive, evidence-led reconstruction of Hell Creek",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
