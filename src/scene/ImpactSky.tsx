@@ -4,7 +4,10 @@ import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
-  Group,
+  BackSide,
+  DirectionalLight,
+  MathUtils,
+  NormalBlending,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   ShaderMaterial,
@@ -25,6 +28,75 @@ const bearing = (degrees: number) => {
   return NORTH.clone().multiplyScalar(Math.cos(r)).addScaledVector(EAST, Math.sin(r)).normalize();
 };
 const FROM_CHICXULUB = bearing(156);
+
+// The crater is below the horizon. Light comes from a fragment entering high above it.
+const veil = /* glsl */ `
+  varying vec3 vRay;
+  uniform vec3 uBearing;
+  uniform float uTime, uEvent;
+  uniform vec2 uAir;
+  float hash(vec2 p) {
+    vec3 q = fract(p.xyx * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3.0-2.0*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+               mix(hash(i+vec2(0,1)),hash(i+1.0),f.x), f.y);
+  }
+  void main() {
+    vec3 d = normalize(vRay);
+    vec2 p = vec2(d.x - d.z, d.y) * vec2(6., 21.) - uAir * uTime * vec2(.038,.004);
+    float cloud = .55*noise(p) + .3*noise(p*2.7) + .15*noise(p*7.);
+    float haze = exp(-3.*abs(d.y));
+    #ifdef AFTERMATH
+      gl_FragColor = vec4(mix(vec3(.075,.085,.10), vec3(.48,.39,.29), cloud*haze),
+                          .24 + .48*cloud*haze);
+    #else
+      float t = mod(uTime,75.) - 3.5;
+      vec2 q = vec2(dot(d,vec3(-uBearing.z,0.,uBearing.x)), d.y-.145);
+      q += vec2(-.065,.026)*clamp(t,-5.,0.);
+      float r = length(q) * (1.25-.5*cloud);
+      float trail = length(q - vec2(-.93,.37)*clamp(dot(q,vec2(-.93,.37)),0.,.35));
+      float fire = uEvent * max(0., dot(d,uBearing));
+      vec3 glow = vec3(1.,.22,.035) * (haze*.24 + fire*cloud*3.*exp(-4.*r));
+      glow += fire * vec3(1.,.55,.16) * (5.*exp(-26.*r) + 2.*exp(-130.*trail-abs(t)));
+      glow += fire * vec3(12.,9.,5.) * exp(-85.*r);
+      gl_FragColor = vec4(glow,1.);
+    #endif
+  }`;
+
+export function EventSky({ aftermath = false }: { aftermath?: boolean }) {
+  const light = useRef<DirectionalLight>(null);
+  const sky = useRef<ShaderMaterial>(null);
+  const uniforms = useMemo(() => ({
+    uBearing: { value: FROM_CHICXULUB }, uAir: weather.uAir, uTime: { value: 0 }, uEvent: { value: 0 },
+  }), []);
+  useFrame((_, delta) => {
+    if (!sky.current) return;
+    const active = sky.current.uniforms;
+    const t = (active.uTime.value += delta) % 75;
+    const flash = MathUtils.smoothstep(t, 0, 3.5) * Math.exp(-Math.max(0, t - 3.5) * 0.46);
+    active.uEvent.value = flash;
+    if (light.current) light.current.intensity = 4 * flash;
+  });
+  return <>
+    {!aftermath && <directionalLight ref={light} color="#ffac59" position={[FROM_CHICXULUB.x, 0.15, FROM_CHICXULUB.z]} />}
+    <mesh name="event-sky" frustumCulled={false} renderOrder={-1}>
+      <sphereGeometry args={[1, 32, 16]} />
+      <shaderMaterial ref={sky} uniforms={uniforms} side={BackSide} transparent depthWrite={false}
+        blending={aftermath ? NormalBlending : AdditiveBlending}
+        defines={aftermath ? { AFTERMATH: 1 } : {}}
+        vertexShader={`varying vec3 vRay;
+          void main() {
+            vRay = position;
+            gl_Position = (projectionMatrix * vec4(mat3(viewMatrix)*position,1.)).xyww;
+          }`} fragmentShader={veil} />
+    </mesh>
+  </>;
+}
 
 const STREAKS = 420;
 
@@ -143,7 +215,7 @@ const spherulesFragment = /* glsl */ `
 varying float vGlow;
 void main() {
   vec2 d = gl_PointCoord - 0.5;
-  float a = smoothstep(0.5, 0.0, length(d));
+  float a = 1.0 - smoothstep(0.0, 0.5, length(d));
   // Most are dark glass catching the light; a few are still glowing.
   vec3 color = mix(vec3(0.9, 0.75, 0.55) * 0.8, vec3(1.0, 0.45, 0.12) * 4.0, step(0.93, vGlow));
   gl_FragColor = vec4(color * a, a * 0.8);
@@ -175,7 +247,6 @@ export function ImpactSky() {
   const camera = useThree((s) => s.camera);
   const streaks = useStreaks();
   const spherules = useSpherules();
-  const group = useRef<Group>(null);
   useFrame((_, delta) => {
     const t = (streaks.material.uniforms.uTime.value as number) + delta;
     streaks.material.uniforms.uTime.value = t;
@@ -185,7 +256,8 @@ export function ImpactSky() {
     (spherules.material.uniforms.uCentre.value as Vector3).set(camera.position.x, camera.position.y - 20, camera.position.z);
   });
   return (
-    <group ref={group}>
+    <group>
+      <EventSky />
       <mesh geometry={streaks.geometry} material={streaks.material} frustumCulled={false} renderOrder={2} />
       <points geometry={spherules.geometry} material={spherules.material} frustumCulled={false} renderOrder={3} />
     </group>

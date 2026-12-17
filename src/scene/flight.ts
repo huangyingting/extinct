@@ -33,26 +33,28 @@ export function flightRig(model: Object3D, glide: AnimationClip) {
     ['Bone001_R_09', 'Bone001_R001_010', 'Bone001_R002_011', 'Bone001_R003_012', 'Bone001_R004_013', 'Bone001_R005_014'],
   ].map((names) => names.map(joint));
   const gain = [0.41, 0.083, 0.075, 0.076, 0.065, 0.035];
-  return (t: number, phase: number, effort: number, bank: number) => {
+  return (t: number, phase: number, effort: number, bank: number, pitch: number) => {
     const gust = 0.025 * Math.sin(1.43 * t) + 0.014 * Math.sin(2.7 * t);
     wings.forEach((wing, side) => {
       const sign = side ? -1 : 1;
       wing.forEach((bend, i) => {
         // The wrist follows the shoulder; the distal wing sweeps back on recovery.
         const a = phase - 0.23 * i;
-        const stroke = Math.cos(a + 0.22 * (1 - Math.cos(a)));
+        const stroke = Math.cos(a + 0.13 * Math.sin(2 * a));
         const recovery = 0.5 - 0.5 * Math.sin(a);
         const flex = gain[i] * effort * stroke + (i === 0 ? 0.09 + gust : 0.008 * Math.sin(t * 2 - i));
-        const sweep = i === 2 ? 0.16 : i === 1 ? -0.1 : 0.018;
-        bend(0.022 * effort * Math.sin(a), sign * sweep * effort * recovery,
+        // Fold at the wrist on the upstroke and feather the membrane out to the tip.
+        const sweep = i === 2 ? 0.31 : i === 1 ? -0.18 : 0.018;
+        const twist = (i < 2 ? 0.012 : 0.048) * effort * Math.sin(a);
+        bend(-twist, sign * sweep * effort * recovery,
           sign * flex - (i === 0 ? 0.095 * bank : 0));
       });
     });
-    neck(0.026 * effort * Math.cos(phase - 0.6), -0.24 * bank, -0.4 * bank);
+    neck(-pitch * 0.68 - 0.035 * effort * Math.cos(phase - 0.5), -0.24 * bank, -0.4 * bank);
     head(0.055 * Math.sin(0.65 * t) + 0.055, 0.075 * Math.sin(0.48 * t), -0.34 * bank);
     jaw(-0.397 + 0.012 * Math.sin(t * 1.9), 0.08, 0);
     legs.forEach((leg, side) => {
-      leg(0.15 + 0.054 * effort * Math.sin(phase - 1.3), 0.12 * bank + (side ? 0.09 : -0.09), 0);
+      leg(-0.16 + 0.035 * effort * Math.sin(phase - 1.3), 0.12 * bank + (side ? 0.09 : -0.09), 0);
     });
   };
 }

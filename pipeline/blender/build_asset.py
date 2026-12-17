@@ -324,6 +324,41 @@ def measure_walk_speed(rig, action, frames, feet, forward):
 
 # --------------------------------------------------------------------------- jobs
 
+def strip_triceratops_helpers():
+    """Remove embedded rig guides, not the body, tongue or two eyes."""
+    obj = next(o for o in bpy.context.scene.objects if o.type == 'MESH')
+    mesh = bmesh.new()
+    mesh.from_mesh(obj.data)
+    # Traverse across split UV seams without welding the standard mesh.
+    by_position = {}
+    for vertex in mesh.verts:
+        by_position.setdefault(tuple(vertex.co), []).append(vertex)
+    remaining = set(mesh.verts)
+    guides = []
+    while remaining:
+        island = [remaining.pop()]
+        positions = set()
+        for vertex in island:
+            key = tuple(vertex.co)
+            if key not in positions:
+                positions.add(key)
+                for other in by_position[key]:
+                    if other in remaining:
+                        remaining.remove(other)
+                        island.append(other)
+            for edge in vertex.link_edges:
+                other = edge.other_vert(vertex)
+                if other in remaining:
+                    remaining.remove(other)
+                    island.append(other)
+        # The source embeds nine-point guides and joined pairs at the joints.
+        if len(positions) in (9, 16, 17):
+            guides.extend(island)
+    bmesh.ops.delete(mesh, geom=guides, context='VERTS')
+    mesh.to_mesh(obj.data)
+    mesh.free()
+
+
 def refine_skin():
     """Subdivide in bind space, welding split UV borders without merging UV loops."""
     for obj in bpy.context.scene.objects:
@@ -349,6 +384,8 @@ def refine_skin():
 def build_dinosaur(source, out, config, detail=False):
     reset()
     import_model(source)
+    if config is DINOSAURS['triceratops']:
+        strip_triceratops_helpers()
     root = make_root()
     armature = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE')
     source_action = armature.animation_data.action

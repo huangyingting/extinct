@@ -253,8 +253,9 @@ export function Flyer({ id, fauna, path, start, speed, level, leader = false }: 
     const climb = 1.25 * st.flap - 0.27 + 0.32 * Math.sin(st.clock * 0.19) - st.altitude * 0.1;
     st.altitude += climb * dt;
     group.position.set(point.x, WATER_LEVEL + level + st.altitude, point.z);
-    group.rotation.set(-0.045 - Math.atan2(climb, st.velocity), yaw + correction, st.roll, 'YXZ');
-    pose(st.clock, st.phase, st.flap, st.roll);
+    const pitch = -0.045 - Math.atan2(climb, st.velocity) + 0.023 * st.flap * Math.sin(st.phase);
+    group.rotation.set(pitch, yaw + correction, st.roll, 'YXZ');
+    pose(st.clock, st.phase, st.flap, st.roll, pitch);
     model.position.y = 1.24 - 0.074 * st.flap * Math.cos(st.phase - 0.5);
   });
 

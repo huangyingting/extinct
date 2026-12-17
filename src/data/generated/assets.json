@@ -19,20 +19,20 @@
     },
     "triceratops": {
       "url": "assets/models/triceratops.glb",
-      "bytes": 325540,
+      "bytes": 315224,
       "length": 8.5,
-      "height": 3.37,
+      "height": 3.3,
       "width": 1.79,
       "restFootClearance": 0,
       "walkFootClearance": 0,
-      "walkFootDriftCorrected": 0.543,
+      "walkFootDriftCorrected": 0.337,
       "walkSpeed": 0.823,
       "clips": {
         "Walk": 3.25,
         "Graze": 8,
         "Alert": 4
       },
-      "triangles": 10372
+      "triangles": 9786
     },
     "fossil-mount": {
       "url": "assets/models/fossil-mount.glb",
@@ -241,20 +241,20 @@
     },
     "triceratops-detail": {
       "url": "assets/models/triceratops-detail.glb",
-      "bytes": 684704,
+      "bytes": 646848,
       "length": 8.5,
-      "height": 3.37,
+      "height": 3.3,
       "width": 1.79,
       "restFootClearance": 0,
       "walkFootClearance": 0,
-      "walkFootDriftCorrected": 0.543,
+      "walkFootDriftCorrected": 0.337,
       "walkSpeed": 0.823,
       "clips": {
         "Walk": 3.25,
         "Graze": 8,
         "Alert": 4
       },
-      "triangles": 62232
+      "triangles": 58716
     },
     "azhdarchid-detail": {
       "url": "assets/models/azhdarchid-detail.glb",

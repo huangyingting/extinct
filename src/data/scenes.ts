@@ -440,7 +440,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     grade: { tint: '#ffd2b0', saturation: -0.05 },
     waterTint: '#3b3428',
     impact: true,
-    camera: { offset: [-16, 2.0, 10], focus: 'triceratops' },
+    camera: { offset: [-12, 1.6, 16], focus: 'triceratops' },
     animals: [
       { key: 'trike-a', species: 'triceratops', path: herdPath, start: 0.3, phase: 2, lateral: -2 },
       { key: 'trike-b', species: 'triceratops', path: herdPath, start: 0.25, phase: 11, lateral: 2 },
@@ -465,7 +465,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
       },
       {
         basis: 'debated',
-        text: 'How hot the sky became as ejecta re-entered, and whether that ignited widespread fires, is still debated. This scene shows glowing streaks and falling spherules, but no fire.',
+        text: 'How hot the sky became as ejecta re-entered, and whether that ignited widespread fires, is still debated. The fireball is an imagined fragment breaking up in the atmosphere, not a view of the distant crater or a local strike.',
       },
       {
         basis: 'staging',
@@ -491,7 +491,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     environmentIntensity: 0.55,
     exposure: 0.85,
     fogColor: [0.36, 0.36, 0.35],
-    fogDensity: 0.0048,
+    fogDensity: 0.007,
     backgroundIntensity: 0.55,
     grade: { tint: '#e6e4df', saturation: -0.38 },
     waterTint: '#33322c',

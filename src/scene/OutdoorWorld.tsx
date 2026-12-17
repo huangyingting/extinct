@@ -18,7 +18,7 @@ import { Birds } from './Birds';
 import { Dinosaur } from './Dinosaur';
 import { Anzu } from './Anzu';
 import { Dragonflies } from './Dragonflies';
-import { ImpactSky } from './ImpactSky';
+import { EventSky, ImpactSky } from './ImpactSky';
 import { Terrain } from './Terrain';
 import { Tracks } from './Tracks';
 import { Splashes } from './Splashes';
@@ -283,6 +283,7 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
       })}
       {scene.dragonflies && <Dragonflies forest={scene.habitat === 'forest'} />}
       {scene.impact && <ImpactSky />}
+      {scene.habitat === 'aftermath' && <EventSky aftermath />}
       <Soundscape scene={scene} />
       {scene.birds && <Birds count={scene.birds.count} height={scene.birds.height} centre={birdCentre} />}
       <CameraRig scene={scene} />

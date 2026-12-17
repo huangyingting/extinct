@@ -13,8 +13,8 @@ Eight scenes in time order, set in the **Hell Creek Formation** and the underlyi
 | | Floodplain forest, midday | A *T. rex* walks through a closed broadleaf and conifer stand. A *Triceratops* at the forest edge goes on alert when it comes near. |
 | | Horsetail Marsh | *Anzu* walks the muddy shoreline, with a baenid turtle, gar and *Champsosaurus* in the river. |
 | | River margin, dusk | A *T. rex* patrols the channel bank. Two *Triceratops* are on the far side. |
-| K–Pg boundary, 66.0 Ma | The impact, minutes after | Ejecta from Chicxulub re-entering as glowing streaks from the south-south-east, glass spherules falling, and the river surging over its banks (after the Tanis surge deposit). |
-| Earliest Paleocene | After the impact | No non-avian dinosaurs. Dead standing trees, fallen timber, a dim sky, a pale boundary-clay layer and a ground cover of ferns (the "fern spike"). |
+| K–Pg boundary, 66.0 Ma | The impact, minutes after | A staged atmospheric fireball among re-entering ejecta, falling glass spherules and a river surge (after the Tanis deposit). The impact site itself is beyond the horizon. |
+| Earliest Paleocene | After the impact | No non-avian dinosaurs. Dead standing trees, fallen timber, a wind-driven veil of dust, a pale boundary-clay layer and a ground cover of ferns (the "fern spike"). |
 | Today | Fossil evidence | The Smithsonian's CC0 photogrammetry of its mounted *T. rex* over a *Triceratops*, in a dark gallery. This is the scanned evidence that the reconstructions are inferred from. |
 
 Each scene has **scene notes**: the claims it rests on, each labelled *fossil evidence*, *inferred*, *debated* or *staging choice*, with DOI references. All 12 DOIs were resolved against doi.org or Crossref when they were added. Debated points are labelled as debated. These include the Tanis interpretation, how hot the sky became, and impact-triggered fires.

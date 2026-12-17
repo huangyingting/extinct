@@ -50,6 +50,22 @@ try {
       const dinos = window.__dinos.filter((d) => d.bones.gait);
       const V = dinos[0].mixer._root.position.constructor;
       const { scene } = window.__three;
+      const trike = dinos.find((d) => d.id === 'morning-trike-a');
+      trike?.mixer._root.traverse((mesh) => {
+        if (!mesh.isSkinnedMesh) return;
+        const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+        const jaw = mesh.skeleton.bones.findIndex((b) => b.name === 'Bone003_Armature');
+        if (jaw < 0) throw Error('Missing Triceratops jaw bone');
+        // Embedded guides in the original mesh protruded when the head moved.
+        for (let i = 0; i < position.count; i++) {
+          if (position.getZ(i) > -0.28) continue;
+          for (let k = 0; k < 4; k++) {
+            if (skinIndex.getComponent(i, k) === jaw && skinWeight.getComponent(i, k) > 0.001) {
+              throw Error('Triceratops tail vertex driven by the head');
+            }
+          }
+        }
+      });
       const anzu = scene.getObjectByName('marsh-anzu');
       const toes = anzu?.children.filter((part) => part.name === 'anzu-foot') ?? [];
       const initial = anzu?.position.clone();
