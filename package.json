@@ -1,9 +1,9 @@
 {
-  "name": "extinct",
+  "name": "extinct-lost-world-66",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "3D prototype: reconstructed Hell Creek dinosaurs and the end-Cretaceous impact in React Three Fiber",
+  "description": "Extinct — Lost World 66: an interactive, evidence-led reconstruction of Hell Creek",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

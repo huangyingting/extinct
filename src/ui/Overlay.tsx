@@ -27,7 +27,7 @@ function Brand() {
       <path d="M43 30C49 7 19-5 7 14C-6 35 23 54 36 35C46 19 24 6 16 20C9 32 26 40 30 29C33 21 22 19 22 26Q22 29 25 28" />
       <path d="M43 30L32 17M44 22L30 16M41 14L28 16M36 8L25 16M29 5L22 16M21 5L20 17M14 8L18 19M8 13L16 22M5 20L15 25M4 27L15 28M7 34L17 31M12 39L20 33M19 42L23 34M26 42L26 33M32 39L29 31M37 33L30 28M38 27L30 25M36 21L28 23" strokeWidth="1.4" />
     </svg>
-    Extinct
+    <span className="brand-name">Extinct<small>Lost World 66</small></span>
   </div>;
 }
 
