@@ -153,11 +153,6 @@ export class LegGait {
     body.getWorldQuaternion(leg.plantedRotation);
   }
 
-  /** Step frequency at a given speed (cycles per second); the walk clip's rhythm is synced to it. */
-  frequency(speed: number) {
-    return this.stepLength(speed).f;
-  }
-
   /** Where a foot would land: under its rest position, advanced by half a stance step. */
   private landing(leg: Leg, body: Object3D, step: number, target: Vector3) {
     target.copy(leg.restContact);
@@ -219,15 +214,18 @@ export class LegGait {
           leg.swinging = true;
           leg.swingFrom.copy(leg.foot);
         }
-        // Re-aim during the swing so the foot lands under the body even while turning.
-        this.landing(leg, body, turning && speed < 0.3 ? 0 : step, leg.swingTo);
         const s = MathUtils.clamp((phase - duty) / (1 - duty), 0, 1);
-        const e = s ** 3 * (10 + s * (6 * s - 15));
+        // Predict the body at touchdown. Chasing the moving pivot until the final
+        // frame made the toes lurch forward just before taking the load.
+        const remaining = (1 - phase) / f;
+        this.landing(leg, body, turning && speed < 0.3 ? 0 : step + 2 * speed * remaining, leg.swingTo);
+        const e = s * s * (3 - 2 * s);
         leg.foot.lerpVectors(leg.swingFrom, leg.swingTo, e);
         // Ease into contact, with the highest clearance just before mid-swing.
         const arc = 4 * s * (1 - s);
         const depth = Math.max(0, WATER_LEVEL - terrainHeight(leg.foot.x, leg.foot.z));
-        leg.foot.y += arc * (1.18 - 0.36 * s) * (leg.spec.lift + Math.min(0.19, depth * 0.85));
+        const clearance = leg.spec.lift * (0.55 + 0.45 * Math.min(1, speed / this.spec.cruise));
+        leg.foot.y += arc * (1.18 - 0.36 * s) * (clearance + Math.min(0.19, depth * 0.85));
         leg.flex = Math.sin(2 * Math.PI * s) * arc * (this.legs.length === 2 ? 0.38 : 0.23);
       } else {
         if (leg.swinging) {
@@ -251,12 +249,13 @@ export class LegGait {
     const moving = Math.min(1, speed / this.spec.cruise);
     const biped = this.legs.length === 2;
     this.shift = MathUtils.damp(this.shift, moving * support / Math.max(0.6, load) * (biped ? 0.087 : 0.063), 8, dt);
-    const bob = (biped ? 0.036 : 0.018) * Math.cos(2 * this.phase - 0.45) * moving;
+    const bob = (biped ? 0.036 : 0.033) * Math.cos(2 * this.phase - 0.45) * moving;
     this.compression = MathUtils.damp(this.compression, sink / Math.max(0.6, load) + bob, 12, dt);
     body.position.x += Math.cos(body.rotation.y) * this.shift;
     body.position.z -= Math.sin(body.rotation.y) * this.shift;
     body.position.y -= this.compression;
     body.rotation.z -= 0.15 * this.shift;
+    if (!biped) body.rotation.x += 0.012 * moving * Math.sin(2 * this.phase - 0.6);
     body.updateMatrixWorld(true);
     // Pelvis adjustment (as in game IK rigs): the clip's body bob can lift the hips beyond the legs'
     // reach, which drags a planted foot. Lower the body just enough that every target is reachable.

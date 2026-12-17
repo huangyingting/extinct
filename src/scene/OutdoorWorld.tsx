@@ -6,7 +6,7 @@ import { ToneMappingMode } from 'postprocessing';
 import { Color, DirectionalLight, Euler, LinearSRGBColorSpace, Object3D, PerspectiveCamera, Vector3 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { OutdoorScene } from '../data/scenes';
-import { focusSize } from '../data/fauna';
+import { focusSize, isFauna } from '../data/fauna';
 import { heads, leaders, useApp } from '../state';
 import { FOREST_CENTRE, setWorld, terrainHeight, WATER_LEVEL } from '../world/terrain';
 import { Flyer, Gar, Swimmer, Turtle } from './Fauna';
@@ -48,7 +48,8 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
   const span = Math.max(subject.length, 1.35);
   const close = shot === 'head';
   const footLevel = shot === 'feet';
-  const framing = close ? (focus === 'trex' ? 0.45 : 0.7) : footLevel ? 0.8 : shot === 'portrait' ? 1.55 : 3.2;
+  const portrait = focus === 'azhdarchid' ? 1.95 : 1.55;
+  const framing = close ? (focus === 'trex' ? 0.45 : 0.7) : footLevel ? 0.8 : shot === 'portrait' ? portrait : 3.2;
   const distance = span * framing * Math.max(1, (close || footLevel ? 0.79 : 1.16) / aspect);
 
   // Anything followable: dinosaurs or the other animals.
@@ -86,8 +87,11 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
   // On switching to another animal, pull the camera in to a distance that suits its size.
   const reframe = useRef(0);
   const lastSubject = useRef(focus);
+  const flightHeading = useRef<number | null>(null);
+  const up = useMemo(() => new Vector3(0, 1, 0), []);
   useEffect(() => {
     reframe.current = follow ? 1.5 : 0;
+    flightHeading.current = null;
   }, [focus, shot, shotNonce, follow, distance]);
 
   useFrame((_, dt) => {
@@ -95,13 +99,21 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
     if (!c) return;
     const cut = lastSubject.current !== focus && follow;
     lastSubject.current = focus;
+    const leader = hasAnimals ? leaders.get(focus) : undefined;
+    const flying = focus === 'azhdarchid' && follow && leader;
+    if (flying && flightHeading.current !== null) {
+      camera.position.sub(c.target).applyAxisAngle(up, flying.rotation.y - flightHeading.current).add(c.target);
+      flightHeading.current = flying.rotation.y;
+    }
     if (reframe.current > 0) {
-      const elevation = shot === 'aerial' ? 0.92 : shot === 'wide' ? 0.26 : footLevel ? 0.2 : focus === 'gar' ? 0.65 : focus === 'turtle' ? 0.34 : 0.07;
-      desired.setFromSphericalCoords(distance, Math.PI / 2 - elevation, c.getAzimuthalAngle()).add(c.target);
+      const subjectAngle = flying ? 0.29 : focus === 'gar' || focus === 'champsosaurus' ? 0.65 : isFauna(focus) ? 0.36 : 0.07;
+      const elevation = shot === 'aerial' ? 0.92 : shot === 'wide' ? 0.26 : footLevel ? 0.2 : subjectAngle;
+      const azimuth = flying ? flying.rotation.y - 2.28 : c.getAzimuthalAngle();
+      if (flying) flightHeading.current = flying.rotation.y;
+      desired.setFromSphericalCoords(distance, Math.PI / 2 - elevation, azimuth).add(c.target);
       camera.position.lerp(desired, cut ? 1 : 1 - Math.exp(-3 * dt));
       reframe.current -= dt;
     }
-    const leader = hasAnimals ? leaders.get(focus) : undefined;
     if (follow && leader) {
       const head = close && heads.get(focus);
       if (head) {
@@ -112,9 +124,9 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
         desired.y += focus === 'triceratops' ? 0.57 : 0.21;
       } else {
         desired.copy(leader.position);
-        desired.y += footLevel ? 0.57 : subject.height * 0.55;
+        desired.y += footLevel ? 0.57 : flying ? 0.05 : subject.height * 0.55;
       }
-      delta.copy(desired).sub(c.target).multiplyScalar(cut ? 1 : 1 - Math.exp(-(head ? 6 : 4) * dt));
+      delta.copy(desired).sub(c.target).multiplyScalar(cut || flying ? 1 : 1 - Math.exp(-(head ? 6 : 4) * dt));
       c.target.add(delta);
       camera.position.add(delta);
     }

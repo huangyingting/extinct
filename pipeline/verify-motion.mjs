@@ -43,6 +43,11 @@ try {
       const dinos = window.__dinos.filter((d) => d.bones.gait);
       const V = dinos[0].mixer._root.position.constructor;
       const { scene } = window.__three;
+      const flyer = scene.getObjectByName('morning-azhdarchid');
+      const tips = flyer ? ['Bone001_L005_end_034', 'Bone001_R005_end_032'].map((name) => ({
+        bone: flyer.getObjectByName(name), last: null, low: Infinity, high: -Infinity,
+      })) : [];
+      let tipJump = 0, asymmetry = 0;
       const tails = [];
       scene.traverse((o) => {
         if (o.name !== 'Bone011_Armature') return;
@@ -66,6 +71,15 @@ try {
         ripples = Math.max(ripples, water?.count ?? 0);
         tracks = Math.max(tracks, footprints?.count ?? 0);
         scene.updateMatrixWorld();
+        // Remove travel and banking so a turn cannot pass for a wingbeat.
+        for (const tip of tips) {
+          const p = flyer.worldToLocal(tip.bone.getWorldPosition(new V()));
+          if (tip.last) tipJump = Math.max(tipJump, p.distanceTo(tip.last));
+          tip.last = p;
+          tip.low = Math.min(tip.low, p.y);
+          tip.high = Math.max(tip.high, p.y);
+        }
+        if (flyer) asymmetry = Math.max(asymmetry, Math.abs(tips[0].last.y - tips[1].last.y));
         scene.traverse((o) => { if (o.matrixWorld.elements.some((v) => !Number.isFinite(v))) nan++; });
         for (const t of tails) tailMin = Math.min(tailMin, t.o.getWorldPosition(new V()).y - t.r.position.y);
         for (const d of dinos) {
@@ -86,6 +100,7 @@ try {
       }
       return {
         nan,
+        flight: flyer && { stroke: tips.map((t) => t.high - t.low), tipJump, asymmetry },
         spray, ripples, tracks, sink: +sink.toFixed(3), toeDrift: +toeDrift.toFixed(5),
         count: dinos.length,
         moved: dinos.some((d, i) => d.state.position.distanceTo(starts[i]) > 0.1),
@@ -100,6 +115,10 @@ try {
     if (errors.length) failures.push(`${scene}: page errors: ${errors.join(' | ')}`);
     if (result.nan) failures.push(`${scene}: ${result.nan} NaN transforms`);
     if (!result.moved) failures.push(`${scene}: no animal moved`);
+    if (scene === 'morning' && (!result.flight || result.flight.tipJump > 0.25 || result.flight.asymmetry > 0.5 ||
+      (seconds >= 8 && result.flight.stroke.some((height) => height < 1)))) {
+      failures.push('morning: missing, discontinuous or asymmetric wingbeat');
+    }
     if (result.toeDrift > 0.001) failures.push(`${scene}: planted toes rotated ${result.toeDrift} radians`);
     if (scene === 'morning' && (!result.spray || !result.ripples || result.sink < 0.03)) failures.push('morning: missing shallow-water or mud response');
     if (scene === 'forest' && (result.spray || result.ripples || result.sink || !result.tracks)) failures.push('forest: incorrect dry-ground response');

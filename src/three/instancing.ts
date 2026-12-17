@@ -18,6 +18,7 @@ import type { Placement } from '../world/terrain';
 /** Shared clock for every wind-animated material. */
 export const windUniforms = {
   uTime: { value: 0 },
+  uSight: { value: new Vector4(9999, 9999, 9999, 9999) },
   uAnimals: { value: Array.from({ length: 6 }, () => new Vector4(9999, 9999, 0, 1)) },
 };
 
@@ -58,7 +59,22 @@ export function addWind(material: Material, strength: number, understorey = fals
         transformed.y *= 1.0 - press * 0.8;
         transformed.xz *= 1.0 + press * 0.2;` : ''}`,
       );
-    if (understorey) {
+    if (!understorey) {
+      // Fade entire foreground trees, not a hole cut through individual leaves.
+      shader.uniforms.uSight = windUniforms.uSight;
+      shader.vertexShader = `uniform vec4 uSight;\nvarying float obstruction;\n${shader.vertexShader}`
+        .replace('#include <project_vertex>', `
+          vec2 axis = uSight.zw - uSight.xy;
+          vec2 offset = windOrigin.xz - uSight.xy;
+          float along = clamp(dot(offset, axis) / max(dot(axis, axis), 0.01), 0.0, 0.95);
+          float radius = min(5.0, 0.2 * length(axis));
+          obstruction = 1.0 - smoothstep(radius, radius + 2.0, length(offset - axis * along));
+          #include <project_vertex>`);
+      shader.fragmentShader = `varying float obstruction;\n${shader.fragmentShader}`
+        .replace('#include <clipping_planes_fragment>', `
+          #include <clipping_planes_fragment>
+          if (obstruction > fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))))) discard;`);
+    } else {
       // Thin fronds transmit sunlight, unlike an opaque two-sided card.
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `
         #include <normal_fragment_begin>

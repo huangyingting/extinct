@@ -8,11 +8,7 @@ import { leaders } from '../state';
 import { mulberry32, WATER_LEVEL } from '../world/terrain';
 import { TurtleBody, Wake } from './Turtle';
 import { garGeometry, garSkin } from '../three/gar';
-
-/**
- * Pterosaurs and aquatic reptiles: simpler than the dinosaurs. They follow a closed path, and the
- * blend between their two clips (Swim/Idle or Flap/Glide) is driven by what they are doing.
- */
+import { flightRig } from './flight';
 
 interface Props {
   id: string;
@@ -60,8 +56,22 @@ function useCreature(fauna: FaunaId) {
 
 function useTrack(path: [number, number][]) {
   return useMemo(() => {
-    const curve = new CatmullRomCurve3(path.map(([x, z]) => new Vector3(x, 0, z)), true, 'centripetal');
-    return { curve, length: curve.getLength() };
+    // Round hairpins so long bodies do not pivot around a single waypoint.
+    const points = path.flatMap(([x, z], i) => {
+      const [nx, nz] = path[(i + 1) % path.length];
+      return [0.22, 0.78].map((f) => new Vector3(MathUtils.lerp(x, nx, f), 0, MathUtils.lerp(z, nz, f)));
+    });
+    const curve = new CatmullRomCurve3(points, true, 'centripetal');
+    curve.arcLengthDivisions = points.length * 16;
+    const length = curve.getLength();
+    const behind = new Vector3(), ahead = new Vector3();
+    function heading(u: number, span: number) {
+      const du = span / length;
+      curve.getPointAt((u + 1 - du) % 1, behind);
+      curve.getPointAt((u + du) % 1, ahead);
+      return Math.atan2(ahead.x - behind.x, ahead.z - behind.z);
+    }
+    return { curve, length, heading };
   }, [path]);
 }
 
@@ -70,10 +80,9 @@ const hash = (s: string) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0
 export function Gar({ path, start, speed, level, leader = false }: Props) {
   const root = useRef<Group>(null);
   useLeader('gar', root, leader);
-  const { curve, length } = useTrack(path);
+  const { curve, length, heading } = useTrack(path);
   const skin = useMemo(garSkin, []);
   const geometry = useMemo(garGeometry, []);
-  const tangent = useMemo(() => new Vector3(), []);
   const motion = useRef({ time: 0, distance: start * length, speed: 0 });
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -86,8 +95,7 @@ export function Gar({ path, start, speed, level, leader = false }: Props) {
     skin.amplitude.value = 0.025 + 0.13 * effort;
     const u = (s.distance / length) % 1;
     curve.getPointAt(u, body.position);
-    curve.getTangentAt(u, tangent);
-    body.rotation.y = Math.atan2(tangent.x, tangent.z);
+    body.rotation.y = heading(u, 0.65) - 0.028 * effort * Math.sin(skin.beat.value);
     body.position.y = WATER_LEVEL - level + 0.019 * Math.sin(s.time * 0.95);
   });
   return <group ref={root} name="river-gar">
@@ -99,8 +107,7 @@ export function Gar({ path, start, speed, level, leader = false }: Props) {
 export function Turtle({ path, start, speed, level, leader = false }: Props) {
   const root = useRef<Group>(null);
   useLeader('turtle', root, leader);
-  const { curve, length } = useTrack(path);
-  const tangent = useMemo(() => new Vector3(), []);
+  const { curve, length, heading } = useTrack(path);
   const motion = useRef({ time: 0, distance: start * length, stroke: 0, effort: 1 });
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -112,9 +119,8 @@ export function Turtle({ path, start, speed, level, leader = false }: Props) {
     s.distance += dt * speed * (0.24 + s.effort * (0.76 + 0.13 * Math.sin(2 * s.stroke)));
     const u = (s.distance / length) % 1;
     curve.getPointAt(u, body.position);
-    curve.getTangentAt(u, tangent);
     body.position.y = WATER_LEVEL - level + 0.007 * Math.sin(s.time * 2.1);
-    body.rotation.y = Math.atan2(tangent.x, tangent.z);
+    body.rotation.y = heading(u, 0.48) + 0.047 * Math.sin(s.stroke) * s.effort;
   });
   return <group ref={root} name="river-turtle">
     <TurtleBody motion={motion} />
@@ -128,12 +134,13 @@ export function Swimmer({ id, fauna, path, start, speed, level, leader = false }
   const root = useRef<Group>(null);
   useLeader(fauna, root, leader);
   const { actions } = useAnimations(gltf.animations, root);
-  const { curve, length } = useTrack(path);
+  const { curve, length, heading } = useTrack(path);
   const random = useMemo(() => mulberry32(hash(id)), [id]);
   const clips = useRef<{ swim?: AnimationAction; idle?: AnimationAction }>({});
   const s = useRef({ distance: start * length, speed, swimming: true, timer: 0, duration: 10, yaw: NaN, depth: level });
   const point = useMemo(() => new Vector3(), []);
-  const tangent = useMemo(() => new Vector3(), []);
+  const size = FAUNA[fauna].model.length;
+  const cadence = fauna === 'mosasaur' ? 0.47 : fauna === 'alligator' ? 0.72 : 0.96;
 
   useEffect(() => {
     clips.current = { swim: actions.Swim ?? undefined, idle: actions.Idle ?? undefined };
@@ -157,30 +164,35 @@ export function Swimmer({ id, fauna, path, start, speed, level, leader = false }
       st.timer = 0;
       st.duration = st.swimming ? 10 + random() * 16 : 4 + random() * 8;
     }
-    st.speed = MathUtils.lerp(st.speed, st.swimming ? speed : 0, 1 - Math.exp(-dt * 0.8));
+    // Each Swim clip contains two complete tail beats. Coast between power strokes.
+    const beat = swim.time / swim.getClip().duration * 4 * Math.PI;
+    const thrust = 1 - 0.16 * Math.cos(beat * 2) + 0.09 * Math.sin(st.timer * 0.85);
+    st.speed = MathUtils.damp(st.speed, st.swimming ? speed * thrust : 0, st.swimming ? 2.2 : 0.7, dt);
     st.distance = (st.distance + st.speed * dt) % length;
     const u = st.distance / length;
     curve.getPointAt(u, point);
-    curve.getTangentAt(u, tangent);
-    const yaw = Math.atan2(tangent.x, tangent.z);
+    const yaw = heading(u, size * 0.42);
     if (!Number.isFinite(st.yaw)) st.yaw = yaw;
-    st.yaw += Math.atan2(Math.sin(yaw - st.yaw), Math.cos(yaw - st.yaw)) * Math.min(1, dt * 2);
+    const turn = Math.atan2(Math.sin(yaw - st.yaw), Math.cos(yaw - st.yaw));
+    st.yaw += turn * (1 - Math.exp(-dt * 3.5));
     // Drifting animals rise to the surface (only the back and eyes showing).
-    const targetDepth = st.swimming ? level : Math.min(level, FAUNA[fauna].model.length * 0.04);
+    const targetDepth = st.swimming ? level : level * 0.63;
     st.depth = MathUtils.lerp(st.depth, targetDepth, 1 - Math.exp(-dt * 0.5));
-    const sway = Math.sin(swim.time / swim.getClip().duration * 2 * Math.PI);
-    group.position.set(point.x, WATER_LEVEL - st.depth + 0.012 * sway, point.z);
-    group.rotation.set(0, st.yaw + 0.024 * sway, 0.016 * sway, 'YXZ');
     const w = MathUtils.clamp(st.speed / speed, 0, 1);
+    const sway = Math.sin(beat) * w;
+    group.position.set(point.x, WATER_LEVEL - st.depth + size * 0.004 * Math.cos(beat * 2) * w, point.z);
+    // Keep the snout near the surface while the propulsive tail stays submerged.
+    const trim = (0.94 * st.depth) / size + 0.006 * Math.sin(beat);
+    group.rotation.set(-trim, st.yaw + 0.024 * sway, 0.016 * sway - 0.26 * turn, 'YXZ');
     swim.setEffectiveWeight(w);
     idle.setEffectiveWeight(1 - w);
-    swim.timeScale = 0.4 + 0.8 * w;
+    swim.timeScale = cadence * (0.32 + 0.68 * w);
   });
 
   return (
-    <group ref={root}>
+    <group ref={root} name={id}>
       <primitive object={model} />
-      <Wake root={root} radius={FAUNA[fauna].model.length * 0.31} />
+      <Wake root={root} radius={size * 0.31} />
     </group>
   );
 }
@@ -190,27 +202,18 @@ export function Flyer({ id, fauna, path, start, speed, level, leader = false }: 
   const { gltf, model } = useCreature(fauna);
   const root = useRef<Group>(null);
   useLeader(fauna, root, leader);
-  const { actions } = useAnimations(gltf.animations, root);
-  const { curve, length } = useTrack(path);
+  const pose = useMemo(() => flightRig(model, gltf.animations.find((clip) => clip.name === 'Glide')!), [model, gltf.animations]);
+  const { curve, length, heading } = useTrack(path);
   const random = useMemo(() => mulberry32(hash(id)), [id]);
-  const clips = useRef<{ flap?: AnimationAction; glide?: AnimationAction }>({});
-  const s = useRef({ distance: start * length, flap: 0, flapping: false, timer: 0, duration: 8, yaw: 0, roll: 0, clock: start * 100, altitude: 0 });
+  const s = useRef({ distance: start * length, flap: 0, flapping: false, timer: 0, duration: 2 + 5 * start,
+    phase: start * Math.PI * 2, velocity: speed, roll: 0, clock: start * 100, altitude: 0 });
   const point = useMemo(() => new Vector3(), []);
-  const tangent = useMemo(() => new Vector3(), []);
-  const ahead = useMemo(() => new Vector3(), []);
-
-  useEffect(() => {
-    clips.current = { flap: actions.Flap ?? undefined, glide: actions.Glide ?? undefined };
-    for (const clip of Object.values(clips.current)) clip?.reset().setLoop(LoopRepeat, Infinity).play();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actions]);
 
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.1);
     const st = s.current;
     const group = root.current;
-    const { flap, glide } = clips.current;
-    if (!group || !flap || !glide) return;
+    if (!group) return;
     st.clock += dt;
     st.timer += dt;
     if (st.timer > st.duration) {
@@ -219,30 +222,32 @@ export function Flyer({ id, fauna, path, start, speed, level, leader = false }: 
       // Large pterosaurs probably soared most of the time, flapping in short bursts.
       st.duration = st.flapping ? 2 + random() * 2.5 : 8 + random() * 14;
     }
-    st.flap = MathUtils.lerp(st.flap, st.flapping ? 1 : 0, 1 - Math.exp(-dt * 3));
-    st.distance = (st.distance + speed * dt) % length;
+    st.flap = MathUtils.damp(st.flap, st.flapping ? 1 : 0, 2.5, dt);
+    st.phase += dt * (5.1 + 0.65 * st.flap + 0.26 * Math.sin(st.clock * 0.92));
+    st.velocity = MathUtils.damp(st.velocity, speed + 1.3 * st.flap + 0.44 * Math.sin(st.clock * 0.48), 0.9, dt);
+    st.distance = (st.distance + st.velocity * dt) % length;
     const u = st.distance / length;
     curve.getPointAt(u, point);
-    curve.getTangentAt(u, tangent);
-    curve.getTangentAt((u + 0.01) % 1, ahead);
-    const yaw = Math.atan2(tangent.x, tangent.z);
-    const turnRate = Math.atan2(tangent.x * ahead.z - tangent.z * ahead.x, tangent.dot(ahead)) / ((0.01 * length) / speed);
-    st.yaw = yaw;
+    const yaw = heading(u, 5);
+    const turn = yaw - heading((u + 0.01) % 1, 5);
+    const turnRate = Math.atan2(Math.sin(turn), Math.cos(turn)) / ((0.01 * length) / st.velocity);
     // Coordinated turn: bank angle from speed and turn rate (tan φ = v ω / g).
     // (turnRate is positive for right turns here; a left turn rolls the left wing down, negative roll.)
-    st.roll = MathUtils.lerp(st.roll, Math.atan((speed * turnRate) / 9.81), 1 - Math.exp(-dt * 2));
+    st.roll = MathUtils.damp(st.roll, MathUtils.clamp(Math.atan((st.velocity * turnRate) / 9.81), -0.72, 0.72), 2, dt);
     // Gliding sinks slowly, flapping climbs back.
     const climb = 1.25 * st.flap - 0.27 + 0.32 * Math.sin(st.clock * 0.19) - st.altitude * 0.1;
     st.altitude += climb * dt;
     group.position.set(point.x, WATER_LEVEL + level + st.altitude, point.z);
-    group.rotation.set(-0.045 - Math.atan2(climb, speed), st.yaw, st.roll, 'YXZ');
-    flap.setEffectiveWeight(st.flap);
-    glide.setEffectiveWeight(1 - st.flap);
+    group.rotation.set(-0.045 - Math.atan2(climb, st.velocity), yaw, st.roll, 'YXZ');
+    pose(st.clock, st.phase, st.flap, st.roll);
+    model.position.y = 1.24 - 0.074 * st.flap * Math.cos(st.phase - 0.5);
   });
 
   return (
-    <group ref={root}>
-      <primitive object={model} />
+    <group ref={root} name={id}>
+      <group position-z={-0.93}>
+        <primitive object={model} />
+      </group>
     </group>
   );
 }

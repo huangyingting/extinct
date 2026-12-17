@@ -7,23 +7,35 @@ import { WATER_LEVEL } from '../world/terrain';
 export function Wake({ root, radius }: { root: RefObject<Group | null>; radius: number }) {
   const rings = useRef<Group>(null);
   const time = useRef(0);
+  const previous = useRef({ x: NaN, z: NaN, speed: 0 });
   useFrame((_, delta) => {
     const body = root.current!;
     const group = rings.current!;
-    group.rotation.y = -body.rotation.y;
-    group.position.y = WATER_LEVEL + 0.009 - body.position.y;
-    time.current += Math.min(delta, 0.1);
+    const dt = Math.min(delta, 0.1);
+    const last = previous.current;
+    if (Number.isFinite(last.x) && dt > 0) {
+      const speed = Math.hypot(body.position.x - last.x, body.position.z - last.z) / dt;
+      last.speed = MathUtils.damp(last.speed, speed, 3, dt);
+    }
+    last.x = body.position.x;
+    last.z = body.position.z;
+    group.quaternion.copy(body.quaternion).invert();
+    group.position.set(0, WATER_LEVEL + 0.009 - body.position.y, 0).applyQuaternion(group.quaternion);
+    time.current += dt;
     group.children.forEach((child, i) => {
       const ring = child as Mesh<RingGeometry, MeshBasicMaterial>;
       const age = (time.current / 3 + i / 3) % 1;
       if (ring.userData.age === undefined || age < ring.userData.age) {
         ring.userData.x = body.position.x;
         ring.userData.z = body.position.z;
+        ring.userData.energy = Math.min(1, last.speed / (0.65 * radius));
+        ring.rotation.set(-Math.PI / 2, body.rotation.y, 0, 'YXZ');
       }
       ring.userData.age = age;
       ring.position.set(ring.userData.x - body.position.x, 0, ring.userData.z - body.position.z);
-      ring.scale.setScalar(radius * (0.4 + 2.3 * age));
-      ring.material.opacity = 0.115 * Math.sin(Math.PI * age) * (1 - age);
+      const width = radius * (0.37 + 1.9 * age);
+      ring.scale.set(width, width + radius * 0.85, 1);
+      ring.material.opacity = 0.15 * ring.userData.energy * Math.sin(Math.PI * age) * (1 - age);
     });
   });
   return <group ref={rings}>
@@ -94,9 +106,11 @@ export function TurtleBody({ motion }: { motion: RefObject<Stroke> }) {
     const { time, stroke, effort } = motion.current;
     legs.current!.children.forEach((leg, i) => {
       const side = i % 2 ? 1 : -1;
-      const beat = stroke + (i === 1 || i === 2 ? Math.PI : 0);
-      leg.rotation.y = side * (0.32 + Math.sin(beat) * 0.65 * effort);
-      leg.rotation.z = side * (-0.22 + 0.25 * Math.cos(beat) * effort);
+      const beat = stroke + (i === 1 || i === 2 ? Math.PI : 0) - (i >= 2 ? 0.36 : 0);
+      const power = beat + 0.22 * Math.sin(beat);
+      leg.rotation.y = side * (0.32 + Math.sin(power) * (i < 2 ? 0.78 : 0.55) * effort);
+      leg.rotation.z = side * (-0.28 - 0.25 * Math.cos(power) * effort);
+      leg.rotation.x = effort * (0.5 + 0.48 * Math.cos(power));
     });
     neck.current!.rotation.y = Math.sin(time * 0.87) * (0.4 - 0.26 * effort);
     neck.current!.rotation.x = -0.22 - 0.08 * Math.cos(time * 1.1) - 0.14 * (1 - effort);

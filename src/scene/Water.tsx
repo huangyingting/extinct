@@ -89,6 +89,9 @@ export function Water({ waterline, tint = '#3a3a2c', reflect = true, surge = fal
           float contact = max(0.0, 1.0 - dot(d, d) * 1.2);
           outgoingLight *= 1.0 - contact * contact * wading[i].z;
         }
+        // A steep view reveals more of the submerged silhouette than a grazing one.
+        float incidence = clamp(abs(dot(normalize(vViewPosition), nonPerturbedNormal)), 0.0, 1.0);
+        diffuseColor.a *= 1.0 - 0.38 * pow(incidence, 1.5);
         #include <opaque_fragment>`);
   }, [contacts, reflect]);
   const clock = useRef(0);

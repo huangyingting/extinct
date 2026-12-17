@@ -19,7 +19,7 @@ import { mulberry32 } from '../world/terrain';
  * silhouettes (about 0.9 m wingspan) circling, flapping and gliding.
  */
 
-/** Body and two wings in a flat plan view; +Z forward, wings along X. Wing vertices flap by |x|. */
+/** Body, fan tail and tapered two-part wings; +Z forward. */
 function birdGeometry() {
   // prettier-ignore
   const positions = [
@@ -28,11 +28,13 @@ function birdGeometry() {
     0, 0, 0.32, 0, 0.03, -0.3, -0.05, 0, 0,
     // tail
     0, 0.02, -0.25, 0.08, 0, -0.42, -0.08, 0, -0.42,
-    // right wing
-    0.04, 0, 0.1, 0.45, 0, -0.02, 0.04, 0, -0.08,
-    // left wing
-    -0.04, 0, 0.1, -0.04, 0, -0.08, -0.45, 0, -0.02,
   ];
+  for (const side of [1, -1]) {
+    const front = [0.04 * side, 0, 0.1], back = [0.04 * side, 0, -0.09];
+    const wrist = [0.23 * side, 0.035, 0.13], trailing = [0.23 * side, 0.02, -0.048];
+    positions.push(...front, ...wrist, ...back, ...back, ...wrist, ...trailing,
+      ...wrist, 0.46 * side, 0, -0.062, ...trailing);
+  }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geometry.computeVertexNormals();
@@ -56,16 +58,17 @@ export function Birds({ count, centre, height }: { count: number; centre: [numbe
     const material = new MeshStandardMaterial({ color: '#2a2724', roughness: 0.9, side: DoubleSide });
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aFlap;')
+        .replace('#include <common>', '#include <common>\nattribute vec2 aFlap;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           if (abs(position.x) > 0.1) {
-            transformed.x *= cos(aFlap);
-            transformed.y += sin(aFlap) * abs(position.x);
+            float tip = max(0.0, abs(position.x) - 0.23);
+            transformed.x = sign(position.x) * (0.23 * cos(aFlap.x) + tip * cos(aFlap.y));
+            transformed.y += 0.23 * sin(aFlap.x) + tip * sin(aFlap.y);
           }`);
     };
     material.customProgramCacheKey = () => 'bird-flap';
     const geometry = birdGeometry();
-    const flap = new InstancedBufferAttribute(new Float32Array(count), 1);
+    const flap = new InstancedBufferAttribute(new Float32Array(count * 2), 2);
     geometry.setAttribute('aFlap', flap);
     const mesh = new InstancedMesh(geometry, material, count);
     mesh.frustumCulled = false;
@@ -87,7 +90,7 @@ export function Birds({ count, centre, height }: { count: number; centre: [numbe
   const position = useMemo(() => new Vector3(), []);
   const quaternion = useMemo(() => new Quaternion(), []);
   const bank = useMemo(() => new Quaternion(), []);
-  const scale = useMemo(() => new Vector3(2, 2, 2), []);
+  const scale = useMemo(() => new Vector3(1, 1, 1), []);
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
@@ -105,7 +108,8 @@ export function Birds({ count, centre, height }: { count: number; centre: [numbe
       mesh.setMatrixAt(i, matrix.compose(position, quaternion, scale));
       // Bursts of flapping between glides.
       const glide = Math.max(0, Math.sin(t * 0.35 + b.phase));
-      flap.setX(i, 0.14 + Math.sin(t * (16 + 2 * Math.sin(b.phase)) + b.phase * 7) * glide * 0.85);
+      const beat = t * (16 + 2 * Math.sin(b.phase)) + b.phase * 7;
+      flap.setXY(i, 0.14 + Math.sin(beat) * glide * 0.68, -0.06 + Math.sin(beat - 0.61) * glide);
     });
     mesh.instanceMatrix.needsUpdate = true;
     flap.needsUpdate = true;

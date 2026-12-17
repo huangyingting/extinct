@@ -271,10 +271,10 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     dragonflies: true,
     camera: { offset: [-12, 2.6, 5], focus: 'triceratops' },
     fauna: [
-      { key: 'champso-a', fauna: 'champsosaurus', path: riverSwimA, start: 0.1, speed: 0.9, level: 0.05 },
+      { key: 'champso-a', fauna: 'champsosaurus', path: riverSwimA, start: 0.1, speed: 0.9, level: 0.03 },
       { key: 'turtle', fauna: 'turtle', path: shallows, start: 0.27, speed: 0.32, level: 0.038 },
       { key: 'gar', fauna: 'gar', path: backwater, start: 0.22, speed: 0.46, level: 0.04 },
-      { key: 'champso-b', fauna: 'champsosaurus', path: riverSwimA, start: 0.55, speed: 0.8, level: 0.05 },
+      { key: 'champso-b', fauna: 'champsosaurus', path: riverSwimA, start: 0.55, speed: 0.8, level: 0.03 },
       { key: 'gator', fauna: 'alligator', path: riverSwimB, start: 0.3, speed: 0.6, level: 0.1 },
       { key: 'azhdarchid', fauna: 'azhdarchid', path: soarMorning, start: 0, speed: 11, level: 38 },
     ],
@@ -358,7 +358,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     dragonflies: true,
     camera: { offset: [15, 2.0, -20], focus: 'trex' },
     fauna: [
-      { key: 'champso', fauna: 'champsosaurus', path: riverSwimB, start: 0.2, speed: 0.8, level: 0.05 },
+      { key: 'champso', fauna: 'champsosaurus', path: riverSwimB, start: 0.2, speed: 0.8, level: 0.03 },
       { key: 'gator-a', fauna: 'alligator', path: riverSwimA, start: 0.4, speed: 0.6, level: 0.1 },
       { key: 'turtle', fauna: 'turtle', path: shallows, start: 0.78, speed: 0.26, level: 0.035 },
       { key: 'gar', fauna: 'gar', path: backwater, start: 0.69, speed: 0.38, level: 0.04 },
@@ -461,8 +461,8 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     emptyNote: 'Non-avian dinosaurs do not occur above the boundary clay. Champsosaurs and crocodilians survived.',
     // Champsosaurs and crocodilians survived; pterosaurs did not.
     fauna: [
-      { key: 'champso-a', fauna: 'champsosaurus', path: riverSwimA, start: 0.3, speed: 0.8, level: 0.05 },
-      { key: 'champso-b', fauna: 'champsosaurus', path: riverSwimB, start: 0.1, speed: 0.7, level: 0.05 },
+      { key: 'champso-a', fauna: 'champsosaurus', path: riverSwimA, start: 0.3, speed: 0.8, level: 0.03 },
+      { key: 'champso-b', fauna: 'champsosaurus', path: riverSwimB, start: 0.1, speed: 0.7, level: 0.03 },
       { key: 'gator', fauna: 'alligator', path: riverSwimA, start: 0.8, speed: 0.5, level: 0.1 },
     ],
     animals: [],

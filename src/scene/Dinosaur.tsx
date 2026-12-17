@@ -108,9 +108,8 @@ const RIG: Record<SpeciesId, RigSpec> = {
     spine: [],
     neck: [['Bone.001_Armature', 0.45], ['Bone.002_Armature', 0.55]],
     tail: ['Bone.008_Armature', 'Bone.010_Armature', 'Bone.009_Armature', 'Bone.011_Armature'],
-    // The source model's tail droops until the tip scrapes the ground mid-stride. Ceratopsid
-    // tails were held clear of the ground (no tail-drag marks in trackways).
-    tailLift: [5, 5, 4, 2],
+    // The neutral spine already holds the tail clear; avoid curling its tip upward.
+    tailLift: [0, 0, -2, -2],
     chest: 'Bone.002_Armature',
     head: 'Bone.032_Armature',
     lookYaw: 0.55,
@@ -265,7 +264,28 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     };
   }, [model, rigSpec, gltf.animations]);
 
-  const { actions, mixer } = useAnimations(gltf.animations, root);
+  const animations = useMemo(() => gltf.animations.map((source) => {
+    if (species !== 'triceratops' || source.name !== 'Walk' || NO_PROCEDURAL) return source;
+    // The source drives the torso 68 cm fore/aft per cycle, independently of the
+    // path and feet. Keep the rig's neutral channels, not the second locomotion.
+    const walk = source.clone();
+    walk.tracks = walk.tracks.filter((track) =>
+      !track.name.endsWith('.position') && !track.name.endsWith('.quaternion'));
+    return walk;
+  }), [gltf.animations, species]);
+  const { actions, mixer } = useAnimations(animations, root);
+  // Three skips writing unchanged keyframes. Restore the unmodified pose before
+  // the mixer runs so held poses never accumulate IK, breathing or tail offsets.
+  const basePose = useMemo(() => {
+    const pose: { bone: Object3D; rotation: Quaternion }[] = [];
+    model.traverse((bone) => {
+      if (bone.type === 'Bone') pose.push({ bone, rotation: bone.quaternion.clone() });
+    });
+    return pose;
+  }, [model]);
+  useFrame(() => {
+    if (!NO_PROCEDURAL) for (const { bone, rotation } of basePose) bone.quaternion.copy(rotation);
+  }, -1);
 
   /** Dense samples of the path, offset sideways for this individual. */
   const track = useMemo(() => {
@@ -587,10 +607,8 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     const walkWeight = smooth((s.speed / gait.cruise - 0.05) / 0.45);
     if (walk) {
       walk.setEffectiveWeight((1 - actionWeight) * walkWeight);
-      // With procedural legs the clip only supplies body, arm and tail rhythm: sync it to the steps.
-      walk.timeScale = bones.gait
-        ? bones.gait.frequency(Math.max(s.speed, 0.1)) * walk.getClip().duration
-        : MathUtils.clamp(s.speed / (info.model.walkSpeed * Math.max(walkWeight, 0.35)), 0.05, 2);
+      if (bones.gait && !NO_PROCEDURAL) walk.paused = true;
+      else walk.timeScale = MathUtils.clamp(s.speed / (info.model.walkSpeed * Math.max(walkWeight, 0.35)), 0.05, 2);
     }
     // During pauses some species alternate the rest clip with a head-up watch pose.
     if (watch) {
@@ -606,8 +624,8 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
 
     // ---------------------------------------------------------------- procedural layers (after the mixer)
     if (NO_PROCEDURAL) return;
+    for (const { bone, rotation } of basePose) rotation.copy(bone.quaternion);
     group.getWorldQuaternion(body);
-    const stride = bones.gait?.phase ?? (walk.time / walk.getClip().duration) * Math.PI * 2;
 
     // Close the mouth while walking (the source walk clips leave it open).
     if (bones.mouth) {
@@ -621,6 +639,8 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     // clips the feet stay where they last landed. Blending back to the clips' leg poses made the
     // feet shuffle across the ground whenever an animal stopped or reacted.
     bones.gait?.update(group, s.speed, dt, 1, turningOnSpot);
+    const stride = bones.gait?.phase ?? (walk.time / walk.getClip().duration) * Math.PI * 2;
+    if (bones.gait) walk.time = stride / (2 * Math.PI) * walk.getClip().duration;
 
     // Spine bends into the turn.
     const bendAngle = MathUtils.clamp(s.yawRate * 1.1, -0.22, 0.22);
@@ -671,6 +691,10 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     for (const { bone, share } of bones.neck) {
       rotateBone(bone, UP, (s.lookYaw.x * share + bendAngle * 0.5 * share) * weight + bendAngle * 0.3 * share * (1 - weight), body);
       rotateBone(bone, RIGHT, -s.lookPitch.x * share * weight, body);
+      if (species === 'triceratops') {
+        rotateBone(bone, RIGHT, (0.085 + 0.028 * Math.sin(2 * stride - 0.8)) * share * walkWeight, body);
+        rotateBone(bone, UP, -0.042 * Math.sin(stride - 0.5) * share * walkWeight, body);
+      }
     }
 
     // Tail: springs that trail the body through turns, sway with the stride and stay off the ground.

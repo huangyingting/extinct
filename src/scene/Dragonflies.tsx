@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { BufferGeometry, DoubleSide, Float32BufferAttribute, InstancedMesh, Object3D } from 'three';
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh, Object3D } from 'three';
 import { FOREST_CENTRE, mulberry32, riverX, terrainHeight, WATER_LEVEL } from '../world/terrain';
 
 function insect() {
@@ -25,7 +25,6 @@ function insect() {
 
 export function Dragonflies({ forest }: { forest: boolean }) {
   const swarm = useRef<InstancedMesh>(null);
-  const geometry = useMemo(insect, []);
   const dummy = useMemo(() => new Object3D(), []);
   const insects = useMemo(() => {
     const random = mulberry32(91);
@@ -33,28 +32,44 @@ export function Dragonflies({ forest }: { forest: boolean }) {
       const z = forest ? FOREST_CENTRE[1] + random() * 90 - 45 : random() * 160 - 112;
       const x = forest ? FOREST_CENTRE[0] + random() * 100 - 50 : riverX(z) + 10 + random() * 29;
       return { x, z, y: Math.max(WATER_LEVEL, terrainHeight(x, z)) + 0.52 + random() * 1.2,
-        phase: random() * 30, rate: 0.7 + random() * 0.7 };
+        phase: random() * 30, rate: 0.7 + random() * 0.7, heading: 0 };
     });
   }, [forest]);
-  useFrame(({ camera, clock }) => {
+  const geometry = useMemo(() => insect().setAttribute('beats', new InstancedBufferAttribute(new Float32Array(insects.length * 2), 2)), [insects]);
+  useFrame(({ camera, clock }, dt) => {
     const mesh = swarm.current!;
     let count = 0;
-    for (const { x, y, z, phase, rate } of insects) {
+    const beats = geometry.getAttribute('beats');
+    for (const fly of insects) {
+      const { x, y, z, phase, rate } = fly;
       const d2 = (camera.position.x - x) ** 2 + (camera.position.z - z) ** 2;
       if (d2 > 900 || camera.position.y - y > 22) continue;
       const t = clock.elapsedTime * rate + phase;
       // Slowing the path clock almost to a stop produces hovering between darts.
       const u = t + 0.49 * Math.sin(t * 2);
       dummy.position.set(x + 1.6 * Math.cos(u), y + 0.25 * Math.sin(u * 1.4), z + 1.25 * Math.sin(u * 1.7));
-      dummy.rotation.set(0.1, Math.atan2(-1.6 * Math.sin(u), 2.125 * Math.cos(u * 1.7)), 0.24 * Math.sin(t), 'YXZ');
-      dummy.scale.x = 0.74 + Math.sin(clock.elapsedTime * 131 + phase) * 0.26;
+      const turn = Math.atan2(-1.6 * Math.sin(u), 2.125 * Math.cos(u * 1.7)) - fly.heading;
+      fly.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 10));
+      dummy.rotation.set(0.1, fly.heading, 0.24 * Math.sin(t), 'YXZ');
+      const beat = clock.elapsedTime * (125 + 12 * rate) + phase;
+      beats.setXY(count, Math.sin(beat), Math.sin(beat - 1.8));
       dummy.updateMatrix();
       mesh.setMatrixAt(count++, dummy.matrix);
     }
     mesh.count = count;
+    beats.needsUpdate = true;
     mesh.instanceMatrix.needsUpdate = true;
   });
   return <instancedMesh name="dragonflies" ref={swarm} args={[geometry, undefined, insects.length]} frustumCulled={false}>
-    <meshBasicMaterial vertexColors side={DoubleSide} transparent opacity={0.82} depthWrite={false} />
+    <meshBasicMaterial vertexColors side={DoubleSide} transparent opacity={0.82} depthWrite={false}
+      onBeforeCompile={(shader) => {
+        shader.vertexShader = `attribute vec2 beats;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          if (abs(position.x) > 0.02) {
+            float angle = 0.61 * (position.z > 0.0 ? beats.x : beats.y);
+            transformed.x *= cos(angle);
+            transformed.y += abs(position.x) * sin(angle);
+          }`);
+      }} />
   </instancedMesh>;
 }

@@ -118,7 +118,10 @@ function floodplainHeight(x: number, z: number): number {
   const halfWidth = RIVER_HALF_WIDTH + 4 * simplex(z / 70, 3.1);
   const bank = smoothstep(halfWidth * 0.55, halfWidth + 26, d);
   const floodplain = 0.4 + Math.max(relief, -1.5) * smoothstep(halfWidth, halfWidth + 120, d);
-  return -2.1 + (floodplain + 2.1) * bank;
+  const shoreline = -2.1 + (floodplain + 2.1) * bank;
+  // Scalloped banks and shallow bars, fading to the original bed and dry plain.
+  const fringe = 1 - smoothstep(0.05, 0.85, Math.abs(shoreline - WATER_LEVEL));
+  return shoreline + (fringe > 0 ? fringe * fbm(x / 5, z / 8, 3) * 0.16 : 0);
 }
 
 function coastHeight(x: number, z: number): number {
@@ -168,6 +171,7 @@ interface ScatterOptions {
   density?: (x: number, z: number) => number;
   avoid?: (x: number, z: number) => boolean;
   sink?: number;
+  minHeight?: number;
 }
 
 /** Deterministic rejection sampling of instance placements on the terrain. */
@@ -188,7 +192,7 @@ export function scatter(options: ScatterOptions): Placement[] {
     if (options.density && random() > options.density(x, z)) continue;
     if (options.avoid?.(x, z)) continue;
     const y = terrainHeight(x, z);
-    if (y < WATER_LEVEL + 0.25) continue;
+    if (y < (options.minHeight ?? WATER_LEVEL + 0.25)) continue;
     const [lo, hi] = options.scale;
     result.push({
       x,

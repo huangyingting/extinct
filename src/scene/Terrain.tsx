@@ -13,7 +13,7 @@ import {
   type Texture,
 } from 'three';
 import assets from '../data/generated/assets.json';
-import { fbm, mudMask, terrainHeight, WORLD_SIZE } from '../world/terrain';
+import { fbm, mudMask, terrainHeight, WATER_LEVEL, WORLD_SIZE } from '../world/terrain';
 
 const SEGMENTS = 360;
 const TILE_METRES = 4.5;
@@ -37,9 +37,11 @@ function buildGeometry() {
     const z = warp((j / SEGMENTS) * 2 - 1);
     for (let i = 0; i <= SEGMENTS; i++, v++) {
       const x = warp((i / SEGMENTS) * 2 - 1);
-      positions.set([x, terrainHeight(x, z), z], v * 3);
+      const y = terrainHeight(x, z);
+      positions.set([x, y, z], v * 3);
       uvs.set([x / TILE_METRES, z / TILE_METRES], v * 2);
-      mud[v] = mudMask(x, z);
+      const tide = Math.max(0, Math.min(1, 1 - (y - WATER_LEVEL) / 0.52));
+      mud[v] = Math.max(tide, mudMask(x, z));
       // Bare-soil patches between litter, sharper than the colour variation below.
       soil[v] = Math.min(1, Math.max(0, fbm(x / 18 + 31, z / 18 - 7, 3) * 2.2 - 0.1));
       // Low-frequency brightness/hue variation breaks up texture tiling at distance.
@@ -118,7 +120,8 @@ function buildMaterial(textures: Record<string, Texture>, clay: number) {
         vec4 soil = mix(texture2D(soilMap, vMapUv * 0.9), texture2D(soilMap, vMapUv * 0.21 + 0.11), 0.4);
         vec4 mudColor = mix(texture2D(mudMap, vMapUv * 0.7), texture2D(mudMap, vMapUv * 0.19 + 0.53), 0.35);
         vec4 groundColor = mix(litter, soil * vec4(0.92, 0.88, 0.82, 1.0), vSoil);
-        groundColor = mix(groundColor, mudColor * vec4(0.9, 0.86, 0.8, 1.0), vMud);
+        float wetEdge = smoothstep(0.12, 0.96, vMud + 0.45 * (soil.r - litter.g));
+        groundColor = mix(groundColor, mudColor * vec4(0.74, 0.68, 0.59, 1.0), wetEdge);
         // Boundary clay: a pale grey-buff layer that settles thickest in hollows (low-frequency soil mask).
         float clay = uClay * (0.75 + 0.25 * vSoil);
         groundColor.rgb = mix(groundColor.rgb, vec3(0.42, 0.40, 0.37) * (0.8 + 0.4 * groundColor.g), clay);
