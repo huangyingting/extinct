@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useProgress } from '@react-three/drei';
 import {
-  Aperture, BookOpen, Check, ChevronDown, Eye, EyeOff, Footprints, MapPin, ChevronLeft, ChevronRight,
-  Feather, Waves, Turtle, Binoculars,
+  Aperture, BookOpen, Check, ChevronDown, Eye, EyeOff, Footprints, ChevronLeft, ChevronRight,
+  Feather, Fish, Waves, Turtle, Binoculars,
   Maximize, Minimize, Pause, Play, Scan, Volume2, VolumeX,
 } from 'lucide-react';
 import { defaultFocus, SCENES, SCENE_ORDER, subjectsFor, type SceneId } from '../data/scenes';
@@ -80,7 +80,7 @@ function AnimalControls() {
   const { focus, follow, shot, behaviour, scene, setBehaviour, setShot, setFollow, setTour, setFocus, triggerAction, setPanel } = useApp();
   const [menu, open] = useState<'animal' | 'camera' | null>(null);
   const controls = useRef<HTMLDivElement>(null);
-  const icon = (id: typeof focus) => id === 'turtle' ? <Turtle /> : id === 'azhdarchid' ? <Feather /> : isFauna(id) ? <Waves /> : <Footprints />;
+  const icon = (id: typeof focus) => id === 'gar' ? <Fish /> : id === 'turtle' ? <Turtle /> : id === 'azhdarchid' ? <Feather /> : isFauna(id) ? <Waves /> : <Footprints />;
   useEffect(() => {
     const close = (event: Event) => {
       if (!controls.current?.contains(event.target as Node)) open(null);
@@ -102,11 +102,11 @@ function AnimalControls() {
     </button>
     {menu === 'animal' && <div className="popover animals">
       <p className="eyebrow"><Binoculars />Follow an animal</p>
-      {subjectsFor(SCENES[scene]).map((id) => (
+      <div className="subjects">{subjectsFor(SCENES[scene]).map((id) => (
         <button key={id} aria-pressed={focus === id && follow} onClick={() => {
           setTour(false); setFocus(id); open(null);
         }}>{icon(id)}{focusLabel(id)}{focus === id && follow && <Check />}</button>
-      ))}
+      ))}</div>
       {!isFauna(focus) && <>
         <p className="eyebrow">Lead animal</p>
         <div className="choices">
@@ -119,9 +119,9 @@ function AnimalControls() {
     </div>}
     {menu === 'camera' && <div className="popover">
       <p className="eyebrow">Camera</p>
-      {(['portrait', 'wide', 'aerial'] as const).map((id) => (
+      {(['portrait', 'head', 'feet', 'wide', 'aerial'] as const).map((id) => (id === 'head' || id === 'feet') && isFauna(focus) ? null : (
         <button key={id} aria-pressed={follow && shot === id} onClick={() => { setShot(id); open(null); }}>
-          {{ portrait: 'Close follow', wide: 'Wide', aerial: 'Aerial' }[id]}{follow && shot === id && <Check />}
+          {{ portrait: 'Close follow', head: 'Head study', feet: 'Footsteps', wide: 'Wide', aerial: 'Aerial' }[id]}{follow && shot === id && <Check />}
         </button>
       ))}
       <button aria-pressed={!follow} onClick={() => { setFollow(false); open(null); }}>Free orbit{!follow && <Check />}</button>
@@ -134,9 +134,8 @@ export function Overlay({ ready }: { ready: boolean }) {
   const { scene, focus, follow, panel, sound, tour, setPanel, setSound, setTour } = useApp();
   const config = SCENES[scene];
   const outdoor = config.kind === 'outdoor';
-  const subtitle = outdoor && follow && config.camera.focus !== focus
-    ? `Following ${isFauna(focus) ? FAUNA[focus].scientific : SPECIES[focus].scientificName}`
-    : config.subtitle;
+  const tracking = outdoor && follow && subjectsFor(config).includes(focus);
+  const scientific = isFauna(focus) ? FAUNA[focus].scientific : SPECIES[focus].scientificName;
   const [hidden, hide] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [quiet, setQuiet] = useState(false);
@@ -190,7 +189,7 @@ export function Overlay({ ready }: { ready: boolean }) {
         <Brand />
         <div className="chapter-nav" role="group" aria-label="Chapter navigation">
           <button title="Previous scene" onClick={() => stepScene(-1)}><ChevronLeft /></button>
-          <span>Chapter <b>{number(scene)}</b> / {String(SCENE_ORDER.length).padStart(2, '0')}</span>
+          <span>Chapter <b>{number(scene)}</b><i />{String(SCENE_ORDER.length).padStart(2, '0')}</span>
           <button title="Next scene" onClick={() => stepScene(1)}><ChevronRight /></button>
         </div>
         <div className="tools">
@@ -210,9 +209,9 @@ export function Overlay({ ready }: { ready: boolean }) {
       <div className="deck">
         <div className="scene-row">
           <div className="caption" key={scene} aria-live="polite">
-            <p className="eyebrow"><MapPin />{outdoor ? config.formation ?? 'Hell Creek Formation' : 'Smithsonian'}<b />{ageLabel(scene)}</p>
+            <p className="eyebrow">{outdoor ? config.formation ?? 'Hell Creek Formation' : 'Smithsonian'}<b />{ageLabel(scene)}</p>
             <h1>{config.title}</h1>
-            <p className="subtitle">{subtitle}</p>
+            <p className="subtitle">{tracking ? <><span>Following</span> <i>{scientific}</i></> : config.subtitle}</p>
           </div>
           <div className="actions">
             {outdoor && <AnimalControls key={scene} />}

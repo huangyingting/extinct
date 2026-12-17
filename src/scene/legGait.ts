@@ -1,5 +1,5 @@
 import { MathUtils, Object3D, Quaternion, Vector3 } from 'three';
-import { terrainHeight } from '../world/terrain';
+import { mudMask, terrainHeight, WATER_LEVEL } from '../world/terrain';
 
 /**
  * Procedural walk with planted feet, for any number of legs.
@@ -10,7 +10,7 @@ import { terrainHeight } from '../world/terrain';
  * walk (LH, LF, RH, RF a quarter cycle apart) with a 65% duty factor. A planted foot stays fixed in
  * the world; a swinging foot travels in an arc to its next landing point on the terrain. Each leg
  * is solved with two-bone IK (upper and lower limb), keeping the knee/elbow in the plane the clip
- * bends it in, and the hand/foot keeps its rest orientation relative to the body.
+ * bends it in. Feet roll through swing and settle into soft ground under load.
  */
 
 export interface LegSpec {
@@ -18,9 +18,9 @@ export interface LegSpec {
   upper: string;
   lower: string;
   end: string;
-  /** Bone whose head touches the ground. */
+  /** Bone at the base of the toes, above the sole by the bind-pose offset. */
   contact: string;
-  /** Phase offset in the gait cycle (0..1). */
+  /** Touchdown time within the gait cycle (0..1). */
   phase: number;
   /** Swing height in metres. */
   lift: number;
@@ -45,6 +45,8 @@ interface Leg {
   restContact: Vector3;
   /** Hand/foot orientation relative to the animal at rest. */
   restEnd: Quaternion;
+  restToes: Quaternion;
+  sole: Vector3;
   /** Upper plus lower limb length, and the height of the end bone above the contact point at rest. */
   reach: number;
   endAbove: number;
@@ -52,6 +54,10 @@ interface Leg {
   swingFrom: Vector3;
   swingTo: Vector3;
   swinging: boolean;
+  flex: number;
+  sink: number;
+  softness: number;
+  plantedRotation: Quaternion;
   foot: Vector3;
 }
 
@@ -70,16 +76,16 @@ const _axis = new Vector3();
 
 /** Apply a world-space rotation to a bone (premultiplied in world space). */
 function rotateWorld(bone: Object3D, rotation: Quaternion) {
-  bone.parent!.getWorldQuaternion(_p);
+  bone.parent!.getWorldQuaternion(_p).normalize();
   // local' = parent^-1 * R * parent * local
   _w.copy(_p).invert().multiply(rotation).multiply(_p);
-  bone.quaternion.premultiply(_w);
+  bone.quaternion.premultiply(_w).normalize();
 }
 
 /** Set a bone's world orientation. */
 function setWorldQuaternion(bone: Object3D, world: Quaternion) {
-  bone.parent!.getWorldQuaternion(_p);
-  bone.quaternion.copy(_p.invert().multiply(world));
+  bone.parent!.getWorldQuaternion(_p).normalize();
+  bone.quaternion.copy(_p.invert().multiply(world)).normalize();
 }
 
 export class LegGait {
@@ -87,6 +93,8 @@ export class LegGait {
   private cycle = 0;
   /** Pelvis adjustment: how far the body is lowered so every foot target stays within reach. */
   private drop = 0;
+  private shift = 0;
+  private compression = 0;
   private readonly spec: GaitSpec;
 
   constructor(model: Object3D, spec: GaitSpec, find: (name: string) => Object3D | null) {
@@ -109,10 +117,13 @@ export class LegGait {
           lower.getWorldPosition(new Vector3()).distanceTo(end.getWorldPosition(new Vector3())),
         endAbove: end.getWorldPosition(new Vector3()).y - contact.getWorldPosition(new Vector3()).y,
         restEnd: inverse.clone().multiply(end.getWorldQuaternion(new Quaternion())),
+        restToes: contact.quaternion.clone(),
+        sole: new Vector3(),
         planted: new Vector3(),
         swingFrom: new Vector3(),
         swingTo: new Vector3(),
         swinging: false,
+        flex: 0, sink: 0, softness: 0, plantedRotation: new Quaternion(),
         foot: new Vector3(),
       });
     }
@@ -123,7 +134,23 @@ export class LegGait {
   }
 
   get contacts() {
-    return this.legs.map((leg) => leg.foot);
+    return this.legs.map((leg) => leg.sole);
+  }
+
+  get landings() {
+    return this.legs.map((leg) => leg.planted);
+  }
+
+  get phase() {
+    return this.cycle * Math.PI * 2;
+  }
+
+  private plant(leg: Leg, body: Object3D) {
+    const { x, z } = leg.planted;
+    const wet = MathUtils.smoothstep(WATER_LEVEL + 0.26 - terrainHeight(x, z), 0, 0.28);
+    leg.softness = Math.max(wet, mudMask(x, z));
+    leg.sink = 0;
+    body.getWorldQuaternion(leg.plantedRotation);
   }
 
   /** Step frequency at a given speed (cycles per second); the walk clip's rhythm is synced to it. */
@@ -134,6 +161,7 @@ export class LegGait {
   /** Where a foot would land: under its rest position, advanced by half a stance step. */
   private landing(leg: Leg, body: Object3D, step: number, target: Vector3) {
     target.copy(leg.restContact);
+    if (this.legs.length === 2) target.x *= 0.61;
     target.z += step * 0.5;
     body.localToWorld(target);
     target.y = terrainHeight(target.x, target.z) + leg.restContact.y;
@@ -149,13 +177,20 @@ export class LegGait {
   /** Place every foot as if the animal had been walking (call once the body is positioned). */
   reset(body: Object3D, speed: number, cycle: number) {
     this.cycle = cycle;
-    const { step } = this.stepLength(speed);
+    const { step, f } = this.stepLength(speed);
     for (const leg of this.legs) {
-      const phase = (this.cycle + leg.spec.phase) % 1;
-      const along = phase < this.spec.duty ? 0.5 - phase / this.spec.duty : -0.5;
-      this.landing(leg, body, step * 2 * along, leg.planted);
+      const phase = (this.cycle + 1 - leg.spec.phase) % 1;
+      const along = step * 0.5 - phase * speed / f;
+      this.landing(leg, body, 2 * along, leg.planted);
+      this.plant(leg, body);
       leg.foot.copy(leg.planted);
-      leg.swinging = false;
+      leg.sole.copy(leg.foot);
+      leg.sole.y -= leg.restContact.y;
+      leg.swinging = speed > 0.06 && phase >= this.spec.duty;
+      if (leg.swinging) {
+        leg.swingFrom.copy(leg.planted);
+        this.landing(leg, body, step, leg.swingTo);
+      }
     }
   }
 
@@ -171,33 +206,58 @@ export class LegGait {
     const { f, step } = this.stepLength(turning ? Math.max(speed, this.spec.cruise * 0.35) : speed);
     const anySwing = this.legs.some((l) => l.swinging);
     // Keep stepping while moving or turning, and let a lifted foot finish its step when stopping.
-    if (stepping || anySwing) this.cycle = (this.cycle + f * dt) % 1;
+    const advance = stepping || anySwing ? f * dt : 0;
+    this.cycle = (this.cycle + advance) % 1;
 
-    body.updateMatrixWorld(true);
+    let load = 0, support = 0, sink = 0;
     for (const leg of this.legs) {
-      const phase = (this.cycle + leg.spec.phase) % 1;
-      const inSwing = phase >= duty && (stepping || leg.swinging);
+      const phase = (this.cycle + 1 - leg.spec.phase) % 1;
+      // When restarting, wait for liftoff rather than teleporting a foot into mid-swing.
+      const inSwing = phase >= duty && (leg.swinging || (stepping && phase - advance < duty));
       if (inSwing) {
         if (!leg.swinging) {
           leg.swinging = true;
-          leg.swingFrom.copy(leg.planted);
+          leg.swingFrom.copy(leg.foot);
         }
         // Re-aim during the swing so the foot lands under the body even while turning.
         this.landing(leg, body, turning && speed < 0.3 ? 0 : step, leg.swingTo);
         const s = MathUtils.clamp((phase - duty) / (1 - duty), 0, 1);
-        const e = s * s * (3 - 2 * s);
+        const e = s ** 3 * (10 + s * (6 * s - 15));
         leg.foot.lerpVectors(leg.swingFrom, leg.swingTo, e);
         // Ease into contact, with the highest clearance just before mid-swing.
         const arc = 4 * s * (1 - s);
-        leg.foot.y += arc * arc * (1.18 - 0.36 * s) * leg.spec.lift;
+        const depth = Math.max(0, WATER_LEVEL - terrainHeight(leg.foot.x, leg.foot.z));
+        leg.foot.y += arc * (1.18 - 0.36 * s) * (leg.spec.lift + Math.min(0.19, depth * 0.85));
+        leg.flex = Math.sin(2 * Math.PI * s) * arc * (this.legs.length === 2 ? 0.38 : 0.23);
       } else {
         if (leg.swinging) {
           leg.swinging = false;
           leg.planted.copy(leg.swingTo);
+          this.plant(leg, body);
         }
+        leg.flex = 0;
+        leg.sink = MathUtils.damp(leg.sink, leg.softness * (this.legs.length === 2 ? 0.095 : 0.07), 14, dt);
         leg.foot.copy(leg.planted);
+        leg.foot.y -= leg.sink;
+        const pressure = stepping ? Math.max(0, Math.sin(Math.PI * phase / duty)) : 1;
+        support += pressure * Math.sign(leg.restContact.x);
+        load += pressure;
+        sink += pressure * leg.sink;
       }
+      leg.sole.copy(leg.foot);
+      leg.sole.y -= leg.restContact.y;
     }
+    // Shift the mass over the loaded feet, without feeding that sway back into stride targets.
+    const moving = Math.min(1, speed / this.spec.cruise);
+    const biped = this.legs.length === 2;
+    this.shift = MathUtils.damp(this.shift, moving * support / Math.max(0.6, load) * (biped ? 0.087 : 0.063), 8, dt);
+    const bob = (biped ? 0.036 : 0.018) * Math.cos(2 * this.phase - 0.45) * moving;
+    this.compression = MathUtils.damp(this.compression, sink / Math.max(0.6, load) + bob, 12, dt);
+    body.position.x += Math.cos(body.rotation.y) * this.shift;
+    body.position.z -= Math.sin(body.rotation.y) * this.shift;
+    body.position.y -= this.compression;
+    body.rotation.z -= 0.15 * this.shift;
+    body.updateMatrixWorld(true);
     // Pelvis adjustment (as in game IK rigs): the clip's body bob can lift the hips beyond the legs'
     // reach, which drags a planted foot. Lower the body just enough that every target is reachable.
     let needed = 0;
@@ -216,11 +276,18 @@ export class LegGait {
 
   private solve(leg: Leg, body: Object3D, weight: number) {
     const { upper, lower, end, contact } = leg;
+    // The walk clip curls the toes independently of the ankle, even during our stance.
+    contact.quaternion.copy(leg.restToes);
     const before = weight < 0.999 ? [upper.quaternion.clone(), lower.quaternion.clone(), end.quaternion.clone()] : null;
 
     // Target for the end bone: the foot target minus the end->contact offset at the rest orientation.
     body.getWorldQuaternion(_q);
-    const endWorld = _endWorld.copy(_q).multiply(leg.restEnd);
+    const endWorld = _endWorld.copy(leg.plantedRotation);
+    if (leg.swinging) {
+      const progress = ((this.cycle + 1 - leg.spec.phase) % 1 - this.spec.duty) / (1 - this.spec.duty);
+      endWorld.slerp(_q, progress).multiply(_rotation.setFromAxisAngle(_axis.set(1, 0, 0), leg.flex));
+    }
+    endWorld.multiply(leg.restEnd);
     setWorldQuaternion(end, endWorld);
     end.getWorldPosition(_c);
     contact.getWorldPosition(_v);
@@ -249,7 +316,7 @@ export class LegGait {
     const to = _n.copy(_t).sub(_a).normalize();
     rotateWorld(upper, _rotation.setFromUnitVectors(from, to));
 
-    // Keep the hand/foot at its rest orientation relative to the body.
+    // Undo the rotation introduced by the two-bone solve.
     setWorldQuaternion(end, endWorld);
 
     if (before) {

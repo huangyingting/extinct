@@ -18,7 +18,7 @@ export interface AnimalPlacement {
   lateral?: number;
 }
 
-/** A pterosaur or aquatic reptile on a closed path (see scene/Fauna.tsx). */
+/** A pterosaur or aquatic animal on a closed path (see scene/Fauna.tsx). */
 export interface FaunaPlacement {
   key: string;
   fauna: FaunaId;
@@ -119,11 +119,14 @@ export type SceneConfig = OutdoorScene | FossilScene;
 
 const herdPath = riverLoop(-70, 50, 30, 62);
 const innerHerdPath = riverLoop(-70, 50, 43, 53);
-const rexPath = riverLoop(-120, 80, 27, 48, 18);
+const rexPath = riverLoop(-120, 80, 25, 48, 18);
+// Follow the low shelf, wading out onto the bank as the channel narrows.
+const ford = riverLoop(-70, 50, 27, 62).map(([x, z], i): [number, number] =>
+  i < 9 ? [riverX(z) + 22.1 + 0.0018 * (z + 35) ** 2, z] : [x, z]);
 const farHerdPath = riverLoop(60, 160, -40, -70);
 /** A loop through the forest stand east of the channel (see FOREST_CENTRE in world/terrain.ts). */
 const forestRexPath = loop(118, -118, 46, 34, 16, 5);
-const forestHerdPath = loop(150, -60, 24, 16, 12, 3);
+const forestHerdPath = loop(130, -60, 24, 16, 12, 3);
 
 // Pterosaur loops (flight height is set per placement) and swimming loops inside the channel.
 const soarMorning = loop(-10, -20, 110, 80, 12, 10);
@@ -132,11 +135,13 @@ const soarForest = loop(118, -110, 120, 90, 12, 10);
 const riverSwimA = riverLoop(-110, 40, -5, 5, 16);
 const riverSwimB = riverLoop(-30, 130, -6, 4, 16);
 const shallows = riverLoop(-95, -20, 13, 17, 18);
+const backwater = riverLoop(-85, -32, 7, 11, 18);
 const seaSwimA = loop(coastX(0) - 110, -20, 70, 45, 14, 6);
 const seaSwimB = loop(coastX(60) - 160, 60, 90, 60, 14, 8);
 const soarCoast = loop(coastX(0) - 20, 0, 140, 100, 12, 12);
 
 const references = {
+  gar: { label: 'Comparative taphonomy of two Hell Creek microvertebrate accumulations, eastern Montana', url: 'https://www.jstor.org/stable/27670509' },
   turtle: { label: 'Lyson & Joyce 2010, A new baenid turtle from the Hell Creek Formation of North Dakota', url: 'https://doi.org/10.1080/02724631003618389' },
   hellCreekFlora: { label: 'Johnson 2002, Megaflora of the Hell Creek and lower Fort Union Formations (GSA Special Paper 361)', url: 'https://doi.org/10.1130/0-8137-2361-2.329' },
   wilfJohnson: { label: 'Wilf & Johnson 2004, Land plant extinction at the end of the Cretaceous: the North Dakota megafloral record (Paleobiology)', url: 'https://doi.org/10.1666/0094-8373(2004)030%3C0347:LPEATE%3E2.0.CO;2' },
@@ -162,7 +167,7 @@ const riverFauna: SceneNote[] = [
   },
   {
     basis: 'evidence',
-    text: 'Hell Creek river deposits are full of non-dinosaur reptiles: the long-snouted Champsosaurus, crocodilians such as Brachychampsa, turtles, and fish. None of them are dinosaurs.',
+    text: 'Hell Creek river deposits preserve fish scales and the remains of freshwater reptiles, including the long-snouted Champsosaurus, crocodilians such as Brachychampsa and turtles.',
   },
   {
     basis: 'evidence',
@@ -268,12 +273,13 @@ export const SCENES: Record<SceneId, SceneConfig> = {
     fauna: [
       { key: 'champso-a', fauna: 'champsosaurus', path: riverSwimA, start: 0.1, speed: 0.9, level: 0.05 },
       { key: 'turtle', fauna: 'turtle', path: shallows, start: 0.27, speed: 0.32, level: 0.038 },
+      { key: 'gar', fauna: 'gar', path: backwater, start: 0.22, speed: 0.46, level: 0.04 },
       { key: 'champso-b', fauna: 'champsosaurus', path: riverSwimA, start: 0.55, speed: 0.8, level: 0.05 },
       { key: 'gator', fauna: 'alligator', path: riverSwimB, start: 0.3, speed: 0.6, level: 0.1 },
       { key: 'azhdarchid', fauna: 'azhdarchid', path: soarMorning, start: 0, speed: 11, level: 38 },
     ],
     animals: [
-      { key: 'trike-a', species: 'triceratops', path: herdPath, start: 0.06, phase: 0, lateral: -3 },
+      { key: 'trike-a', species: 'triceratops', path: ford, start: 0.046, phase: 0 },
       { key: 'trike-b', species: 'triceratops', path: herdPath, start: 0.01, phase: 7, lateral: 2.5 },
       { key: 'trike-c', species: 'triceratops', path: herdPath, start: 0.12, phase: 13, lateral: 0 },
       { key: 'trike-d', species: 'triceratops', path: innerHerdPath, start: 0.022, phase: 19 },
@@ -288,7 +294,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
         text: 'Most Triceratops are found as isolated skeletons. Showing five together is a staging choice, not a claim that they lived in herds.',
       },
     ],
-    references: [references.turtle, references.pearson, references.infernodrakon, references.hellCreekFlora, references.fastovsky],
+    references: [references.gar, references.turtle, references.pearson, references.infernodrakon, references.hellCreekFlora, references.fastovsky],
   },
   forest: {
     id: 'forest',
@@ -355,6 +361,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
       { key: 'champso', fauna: 'champsosaurus', path: riverSwimB, start: 0.2, speed: 0.8, level: 0.05 },
       { key: 'gator-a', fauna: 'alligator', path: riverSwimA, start: 0.4, speed: 0.6, level: 0.1 },
       { key: 'turtle', fauna: 'turtle', path: shallows, start: 0.78, speed: 0.26, level: 0.035 },
+      { key: 'gar', fauna: 'gar', path: backwater, start: 0.69, speed: 0.38, level: 0.04 },
       { key: 'gator-b', fauna: 'alligator', path: riverSwimB, start: 0.7, speed: 0.5, level: 0.1 },
       { key: 'azhdarchid', fauna: 'azhdarchid', path: soarDusk, start: 0.6, speed: 10, level: 32 },
     ],
@@ -371,7 +378,7 @@ export const SCENES: Record<SceneId, SceneConfig> = {
         text: 'Tyrannosaurus and Triceratops are the two most common large dinosaurs in Hell Creek rocks, and Triceratops bones with healed tyrannosaur bite marks show the two met.',
       },
     ],
-    references: [references.turtle, references.pearson, references.infernodrakon, references.hellCreekFlora, references.fastovsky],
+    references: [references.gar, references.turtle, references.pearson, references.infernodrakon, references.hellCreekFlora, references.fastovsky],
   },
   impact: {
     id: 'impact',

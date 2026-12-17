@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { defaultFocus, SCENE_ORDER, SCENES, subjectsFor } from '../data/scenes';
 import { useApp } from '../state';
+import { isFauna } from '../data/fauna';
 
 /** Establish the habitat, then cut to the animals before moving along the timeline. */
 export function TourDriver() {
@@ -12,7 +13,11 @@ export function TourDriver() {
     const cutaway = scene === 'morning' ? 'turtle' : scene === 'forest' ? 'azhdarchid' : scene === 'dusk' ? 'alligator' : undefined;
     const timers: number[] = [];
     if (species.length) {
-      timers.push(window.setTimeout(() => useApp.setState({ shot: 'wide', follow: true }), 8000));
+      timers.push(window.setTimeout(() => {
+        const { focus } = useApp.getState();
+        const shot = isFauna(focus) ? 'wide' : scene === 'morning' ? 'feet' : scene === 'forest' ? 'head' : 'wide';
+        useApp.setState({ shot, follow: true });
+      }, 6500));
       timers.push(window.setTimeout(() => {
         const { focus } = useApp.getState();
         const next = cutaway && focus !== cutaway && species.includes(cutaway)

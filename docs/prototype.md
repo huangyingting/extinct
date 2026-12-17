@@ -155,7 +155,7 @@ The two dinosaur models were chosen from about 760 openly licensed dinosaur entr
 - Levels were checked headlessly with an analyser node (RMS −17 to −31 dB per scene), not by ear.
 
 **Tour and transitions.**
-- *Tour* slowly orbits the camera, switches the followed species every 18 s, and moves to the next scene every 45 s. Dragging the view ends it.
+- *Tour* slowly orbits the camera, reframes after 6.5 s, cuts to a second subject after 15 s and changes scene after 28 s (16 s without animals). Dragging the view ends it.
 - Each scene fades in from black.
 
 **Lighting:**
@@ -193,8 +193,8 @@ Animals no longer run fixed walk/stop timers along a rigid curve. `src/scene/Din
 - **Procedural legs** (`src/scene/legGait.ts`). Sampling the source walk deterministically showed that each foot is planted for only 8–16% of the cycle, and that the front feet sweep back 1.8–2.2 m/s against 0.5–0.9 m/s for the hind feet. No single playback rate could keep all four feet still.
   - While walking, the legs follow a lateral-sequence walk (LH, LF, RH, RF; duty factor 0.65).
   - Planted feet stay fixed in world space. Swinging feet arc to a landing point on the terrain that is re-aimed during the swing.
-  - Each leg is solved with two-bone IK that keeps the clip's knee and elbow bend plane. The foot keeps its rest orientation.
-  - The IK pose is blended over the clip by the walk weight, so grazing and alert poses are unchanged.
+  - Two-bone IK keeps the clip's knee and elbow bend plane. Feet flex during swing and hold their orientation in stance. Body weight shifts towards the supporting feet.
+  - Steps on wet substrates settle over time, up to 7 cm for Triceratops and 9.5 cm for Tyrannosaurus. Footprints are fading surface marks, not a persistent terrain simulation. Crossing the waterline launches ballistic droplets and ripples. These values and the routes are illustrative, not measurements from fossil tracks.
 
 `?noproc` turns the procedural layers off to compare against the raw clips. `?debug` exposes the renderer (`window.__three`) and each animal's mixer and state (`window.__dinos`) for headless measurement.
 

@@ -1,5 +1,6 @@
 // Motion regression check: serves dist/ with `vite preview`, loads the walking scenes and fails if
 //  - a planted foot slides (stance-foot speed over the ground: median > 0.05 m/s or p90 > 0.2 m/s),
+//  - planted toes rotate, wet steps produce no splash or dry steps leave no tracks,
 //  - the Triceratops tail tip drops below 0.3 m (the source walk drags it on the ground),
 //  - any scene-graph transform becomes NaN, or the page throws.
 // Usage: npm run build && npm run verify:motion   (ANGLE=gl-egl CHROME_CHANNEL= for a headless GPU)
@@ -53,28 +54,39 @@ try {
       const prev = new Map();
       let tailMin = Infinity;
       let nan = 0;
+      let spray = 0, ripples = 0, sink = 0, tracks = 0, toeDrift = 0;
+      const water = scene.getObjectByName('foot-ripples');
+      const drops = scene.getObjectByName('foot-spray');
+      const footprints = scene.getObjectByName('tracks');
       const dt = 1 / 60;
       const starts = dinos.map((d) => d.state.position.clone());
       for (let frame = 1; frame <= duration / dt; frame++) {
         window.__three.advance(window.__three.clock.elapsedTime + dt);
+        spray = Math.max(spray, drops?.count ?? 0);
+        ripples = Math.max(ripples, water?.count ?? 0);
+        tracks = Math.max(tracks, footprints?.count ?? 0);
         scene.updateMatrixWorld();
         scene.traverse((o) => { if (o.matrixWorld.elements.some((v) => !Number.isFinite(v))) nan++; });
         for (const t of tails) tailMin = Math.min(tailMin, t.o.getWorldPosition(new V()).y - t.r.position.y);
         for (const d of dinos) {
           for (const leg of d.bones.gait.legs) {
+            if (!leg.swinging) sink = Math.max(sink, leg.planted.y - leg.foot.y);
             const key = `${d.id}:${leg.spec.contact}`;
             const p = leg.contact.getWorldPosition(new V());
+            const toes = leg.contact.getWorldQuaternion(leg.contact.quaternion.clone()).normalize();
             const q = prev.get(key);
             if (q && q.planted && !leg.swinging) {
+              toeDrift = Math.max(toeDrift, q.toes.angleTo(toes));
               if (!slip.has(d.id)) slip.set(d.id, []);
               slip.get(d.id).push(Math.hypot(p.x - q.p.x, p.z - q.p.z) / dt);
             }
-            prev.set(key, { p, planted: !leg.swinging });
+            prev.set(key, { p, toes, planted: !leg.swinging });
           }
         }
       }
       return {
         nan,
+        spray, ripples, tracks, sink: +sink.toFixed(3), toeDrift: +toeDrift.toFixed(5),
         count: dinos.length,
         moved: dinos.some((d, i) => d.state.position.distanceTo(starts[i]) > 0.1),
         tailMin: tails.length ? +tailMin.toFixed(2) : null,
@@ -88,6 +100,9 @@ try {
     if (errors.length) failures.push(`${scene}: page errors: ${errors.join(' | ')}`);
     if (result.nan) failures.push(`${scene}: ${result.nan} NaN transforms`);
     if (!result.moved) failures.push(`${scene}: no animal moved`);
+    if (result.toeDrift > 0.001) failures.push(`${scene}: planted toes rotated ${result.toeDrift} radians`);
+    if (scene === 'morning' && (!result.spray || !result.ripples || result.sink < 0.03)) failures.push('morning: missing shallow-water or mud response');
+    if (scene === 'forest' && (result.spray || result.ripples || result.sink || !result.tracks)) failures.push('forest: incorrect dry-ground response');
     if (result.animals.length !== result.count || result.animals.some((a) => a.samples < 30)) failures.push(`${scene}: insufficient foot samples`);
     if (result.tailMin !== null && result.tailMin < MIN_TAIL) failures.push(`${scene}: Triceratops tail tip down to ${result.tailMin} m`);
     for (const a of result.animals) {

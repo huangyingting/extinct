@@ -2,10 +2,10 @@ import assets from './generated/assets.json';
 import { SPECIES, type SpeciesId } from './species';
 
 /**
- * Animals that are not dinosaurs: pterosaurs, marine and freshwater reptiles. They lived alongside
+ * Animals that are not dinosaurs: pterosaurs, fish, marine and freshwater reptiles. They lived alongside
  * the dinosaurs and are often mistaken for them, so every entry says which group it belongs to.
  */
-export type FaunaId = 'azhdarchid' | 'mosasaur' | 'champsosaurus' | 'alligator' | 'turtle';
+export type FaunaId = 'azhdarchid' | 'mosasaur' | 'champsosaurus' | 'alligator' | 'turtle' | 'gar';
 
 export interface Fauna {
   id: FaunaId;
@@ -21,6 +21,14 @@ export interface Fauna {
 const m = assets.models;
 
 export const FAUNA: Record<FaunaId, Fauna> = {
+  gar: {
+    id: 'gar',
+    name: 'Gar',
+    scientific: 'Lepisosteidae',
+    group: 'Ray-finned freshwater fish with interlocking, enamel-like scales',
+    model: { url: null, length: 1.2 },
+    note: 'Fossil scales document gars in the Hell Creek Formation of eastern Montana. This reconstruction takes its spotted pattern and slow, surface-skimming movements from living gars. Its proportions, colour and behaviour are illustrative.',
+  },
   turtle: {
     id: 'turtle',
     name: 'Freshwater turtle',
@@ -76,10 +84,10 @@ export const isFauna = (id: FocusId): id is FaunaId => id in FAUNA;
 export function focusSize(id: FocusId): { length: number; height: number } {
   if (!isFauna(id)) return { length: SPECIES[id].model.lengthM, height: SPECIES[id].model.heightM };
   // Body height in the swimming or flying pose (the pterosaur's rest pose is upright).
-  const height = { azhdarchid: 1, mosasaur: 1.6, champsosaurus: 0.2, alligator: 0.45, turtle: 0.13 }[id];
+  const height = { azhdarchid: 1, mosasaur: 1.6, champsosaurus: 0.2, alligator: 0.45, turtle: 0.13, gar: 0.14 }[id];
   return { length: FAUNA[id].model.length, height };
 }
 
 /** Short label for the focus buttons. */
 export const focusLabel = (id: FocusId) =>
-  isFauna(id) ? { azhdarchid: 'Pterosaur', mosasaur: 'Mosasaur', champsosaurus: 'Champsosaurus', alligator: 'Alligatoroid', turtle: 'River turtle' }[id] : SPECIES[id].scientificName.split(' ')[0];
+  isFauna(id) ? { azhdarchid: 'Pterosaur', mosasaur: 'Mosasaur', champsosaurus: 'Champsosaurus', alligator: 'Alligatoroid', turtle: 'River turtle', gar: 'Gar' }[id] : SPECIES[id].scientificName.split(' ')[0];

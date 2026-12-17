@@ -6,7 +6,7 @@ import type { SpeciesId } from './data/species';
 
 export type Behaviour = 'auto' | 'walk' | 'rest';
 export type Quality = 'high' | 'low';
-export type Shot = 'portrait' | 'wide' | 'aerial';
+export type Shot = 'portrait' | 'head' | 'feet' | 'wide' | 'aerial';
 
 interface AppState {
   scene: SceneId;
@@ -75,7 +75,7 @@ export const useApp = create<AppState>((set) => ({
       // and the fossil scan stays unobstructed.
       panel: s.panel === 'species' && !focus ? (SCENES[scene].kind === 'outdoor' ? 'scene' : null) : s.panel,
     })),
-  setFocus: (focus) => set({ focus, follow: true, behaviour: 'auto' }),
+  setFocus: (focus) => set((s) => ({ focus, follow: true, behaviour: 'auto', shot: s.shot === 'head' || s.shot === 'feet' ? 'portrait' : s.shot })),
   setFollow: (follow) => set({ follow, tour: false }),
   setBehaviour: (behaviour) => set({ behaviour, tour: false }),
   triggerAction: () => set((s) => ({ actionNonce: s.actionNonce + 1, tour: false })),
@@ -87,11 +87,13 @@ export const useApp = create<AppState>((set) => ({
  * camera rig can follow it without threading refs through React state on every frame.
  */
 export const leaders = new Map<FocusId, Object3D>();
+export const heads = new Map<FocusId, Object3D>();
 
 /** Live position and heading of every animal, for spacing, looking at each other and alarm responses. */
 export interface Agent {
   species: SpeciesId;
   feet: Vector3[];
+  landings: Vector3[];
   position: Vector3;
   /** Heading in radians; forward is (sin, 0, cos). */
   heading: number;

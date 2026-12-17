@@ -7,9 +7,9 @@ import { Color, DirectionalLight, Euler, LinearSRGBColorSpace, Object3D, Perspec
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { OutdoorScene } from '../data/scenes';
 import { focusSize } from '../data/fauna';
-import { leaders, useApp } from '../state';
-import { FOREST_CENTRE, setWorld, terrainHeight } from '../world/terrain';
-import { Flyer, Swimmer, Turtle } from './Fauna';
+import { heads, leaders, useApp } from '../state';
+import { FOREST_CENTRE, setWorld, terrainHeight, WATER_LEVEL } from '../world/terrain';
+import { Flyer, Gar, Swimmer, Turtle } from './Fauna';
 import { Soundscape } from '../audio/Soundscape';
 import { Grade } from '../three/Grade';
 import { Birds } from './Birds';
@@ -17,6 +17,8 @@ import { Dinosaur } from './Dinosaur';
 import { Dragonflies } from './Dragonflies';
 import { ImpactSky } from './ImpactSky';
 import { Terrain } from './Terrain';
+import { Tracks } from './Tracks';
+import { Splashes } from './Splashes';
 import { Vegetation } from './Vegetation';
 import { Water } from './Water';
 
@@ -44,7 +46,10 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
   const aspect = size.width / size.height;
   const subject = focusSize(focus);
   const span = Math.max(subject.length, 1.35);
-  const distance = span * (shot === 'portrait' ? 1.55 : 3.2) * Math.max(1, 1.16 / aspect);
+  const close = shot === 'head';
+  const footLevel = shot === 'feet';
+  const framing = close ? (focus === 'trex' ? 0.45 : 0.7) : footLevel ? 0.8 : shot === 'portrait' ? 1.55 : 3.2;
+  const distance = span * framing * Math.max(1, (close || footLevel ? 0.79 : 1.16) / aspect);
 
   // Anything followable: dinosaurs or the other animals.
   const hasAnimals = scene.animals.length > 0 || (scene.fauna?.length ?? 0) > 0;
@@ -91,20 +96,29 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
     const cut = lastSubject.current !== focus && follow;
     lastSubject.current = focus;
     if (reframe.current > 0) {
-      const elevation = shot === 'aerial' ? 0.92 : shot === 'wide' ? 0.26 : focus === 'turtle' ? 0.34 : 0.07;
+      const elevation = shot === 'aerial' ? 0.92 : shot === 'wide' ? 0.26 : footLevel ? 0.2 : focus === 'gar' ? 0.65 : focus === 'turtle' ? 0.34 : 0.07;
       desired.setFromSphericalCoords(distance, Math.PI / 2 - elevation, c.getAzimuthalAngle()).add(c.target);
       camera.position.lerp(desired, cut ? 1 : 1 - Math.exp(-3 * dt));
       reframe.current -= dt;
     }
     const leader = hasAnimals ? leaders.get(focus) : undefined;
     if (follow && leader) {
-      desired.copy(leader.position);
-      desired.y += subject.height * 0.55;
-      delta.copy(desired).sub(c.target).multiplyScalar(cut ? 1 : 1 - Math.exp(-4 * dt));
+      const head = close && heads.get(focus);
+      if (head) {
+        head.getWorldPosition(desired);
+        const lead = focus === 'triceratops' ? 1.05 : 0.48;
+        desired.x += Math.sin(leader.rotation.y) * lead;
+        desired.z += Math.cos(leader.rotation.y) * lead;
+        desired.y += focus === 'triceratops' ? 0.57 : 0.21;
+      } else {
+        desired.copy(leader.position);
+        desired.y += footLevel ? 0.57 : subject.height * 0.55;
+      }
+      delta.copy(desired).sub(c.target).multiplyScalar(cut ? 1 : 1 - Math.exp(-(head ? 6 : 4) * dt));
       c.target.add(delta);
       camera.position.add(delta);
     }
-    const ground = Math.max(-0.4, terrainHeight(camera.position.x, camera.position.z) + (focus === 'turtle' ? 0.22 : 1.4));
+    const ground = Math.max(-0.4, terrainHeight(camera.position.x, camera.position.z) + (focus === 'turtle' || focus === 'gar' ? 0.22 : 1.4));
     if (camera.position.y < ground) camera.position.y = ground;
     camera.lookAt(c.target);
   });
@@ -115,7 +129,7 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
       makeDefault
       enableDamping
       dampingFactor={0.08}
-      minDistance={span * 0.6}
+      minDistance={span * (close ? 0.32 : 0.6)}
       maxDistance={follow ? Math.max(span * 9, distance) : 140}
       maxPolarAngle={Math.PI * 0.495}
       enablePan={!follow || !hasAnimals}
@@ -180,6 +194,7 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
   setWorld(scene.world ?? 'floodplain');
   const fogColor = useMemo(() => new Color().setRGB(...scene.fogColor, LinearSRGBColorSpace), [scene]);
   const low = useApp((s) => s.quality === 'low');
+  const waterline = useRef(WATER_LEVEL);
   const seenLeader = new Set<string>();
   const rotation = useMemo(() => new Euler(0, scene.skyRotation ?? 0, 0), [scene]);
   const birdCentre = useMemo<[number, number]>(() => (scene.habitat === 'forest' ? FOREST_CENTRE : [0, 0]), [scene]);
@@ -200,7 +215,7 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
       <fogExp2 attach="fog" args={[fogColor, scene.fogDensity]} />
       <Sun scene={scene} key={low ? 'low' : 'high'} mapSize={low ? 1024 : 2048} />
       <Terrain clay={scene.boundaryClay ?? 0} wet={scene.world === 'coast' ? 'sand' : 'mud'} />
-      <Water tint={scene.waterTint} reflect={!low} surge={scene.impact} sea={scene.world === 'coast'} />
+      <Water waterline={waterline} tint={scene.waterTint} reflect={!low} surge={scene.impact} sea={scene.world === 'coast'} />
       <Vegetation scene={scene} />
       {scene.animals.map((animal) => {
         const leader = !seenLeader.has(animal.species);
@@ -218,8 +233,10 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
           />
         );
       })}
+      {scene.animals.length > 0 && <Tracks />}
+      {scene.animals.length > 0 && <Splashes waterline={waterline} />}
       {scene.fauna?.map((f, i) => {
-        const Component = f.fauna === 'azhdarchid' ? Flyer : f.fauna === 'turtle' ? Turtle : Swimmer;
+        const Component = f.fauna === 'azhdarchid' ? Flyer : f.fauna === 'turtle' ? Turtle : f.fauna === 'gar' ? Gar : Swimmer;
         const leader = scene.fauna!.findIndex((other) => other.fauna === f.fauna) === i;
         return <Component key={`${scene.id}-${f.key}`} id={`${scene.id}-${f.key}`} fauna={f.fauna} path={f.path} start={f.start} speed={f.speed} level={f.level} leader={leader} />;
       })}

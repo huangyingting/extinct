@@ -16,8 +16,9 @@ import {
 } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SPECIES, type SpeciesId } from '../data/species';
-import { agents, leaders, useApp, type Agent } from '../state';
-import { mulberry32, terrainHeight } from '../world/terrain';
+import { agents, heads, leaders, useApp, type Agent } from '../state';
+import { skinRelief } from '../three/skinRelief';
+import { mulberry32, terrainHeight, WATER_LEVEL } from '../world/terrain';
 import { LegGait, type GaitSpec } from './legGait';
 
 // ----------------------------------------------------------------------------------------------
@@ -43,7 +44,7 @@ const GAIT: Record<SpeciesId, Gait> = {
   // ~1.3 m/s preferred walking speed from tail natural frequency (van Bijlert et al. 2021).
   trex: {
     cruise: 1.5, minTurnRadius: 7, rampSeconds: 2.2, travelSeconds: [14, 28], pauseSeconds: [6, 12], actionChance: 0.3,
-    feet: { front: 0.25, back: -0.25, width: 2.1 },
+    feet: { front: 0.25, back: -0.25, width: 1.32 },
   },
   triceratops: {
     cruise: 1.05, minTurnRadius: 4.5, rampSeconds: 1.8, travelSeconds: [7, 16], pauseSeconds: [10, 22], actionChance: 0.12,
@@ -226,6 +227,10 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
       material.roughness = 0.74;
       material.metalness = 0;
       material.envMapIntensity = 0.8;
+      if (species === 'triceratops' && !material.normalMap) {
+        material.bumpMap = skinRelief();
+        material.bumpScale = 0.0028;
+      }
       if (!leader) {
         const variation = Math.sin(phase * 1.5);
         material.color.multiplyScalar(0.93 + 0.23 * variation);
@@ -234,7 +239,7 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
       mesh.material = material;
     });
     return scene;
-  }, [gltf.scene, leader, phase]);
+  }, [gltf.scene, leader, phase, species]);
 
   const bones = useMemo(() => {
     const find = (name: string) => model.getObjectByName(sanitize(name)) ?? null;
@@ -361,7 +366,7 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     const next = track[(s.index + 4) % track.length];
     s.heading = Math.atan2(next.x - s.position.x, next.z - s.position.z);
     s.tail = bones.tail.map(() => ({ yaw: { x: 0, v: 0 }, pitch: { x: 0, v: 0 } }));
-    const startTravel = random() < (leader || species === 'trex' ? 0.55 : 0.32);
+    const startTravel = random() < (leader || species === 'trex' ? 0.55 : 0.32) || (leader && terrainHeight(s.position.x, s.position.z) < WATER_LEVEL);
     beginMode(startTravel ? 'travel' : 'pause');
     s.timer = random() * s.duration * 0.7;
     s.gait = startTravel ? 1 : 0;
@@ -378,11 +383,16 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     s.nextLook = range([0.5, 4]);
     bones.gait?.reset(root.current!, s.speed, walk ? walk.time / walk.getClip().duration : 0);
     const self = root.current!;
-    const agent: Agent = { species, position: s.position, heading: s.heading, feet: bones.gait?.contacts ?? [] };
+    const agent: Agent = {
+      species, position: s.position, heading: s.heading,
+      feet: bones.gait?.contacts ?? [], landings: bones.gait?.landings ?? [],
+    };
     agents.set(id, agent);
     if (leader) leaders.set(species, root.current!);
+    if (leader && bones.head) heads.set(species, bones.head);
     return () => {
       agents.delete(id);
+      if (heads.get(species) === bones.head) heads.delete(species);
       if (leader && leaders.get(species) === self) leaders.delete(species);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -554,7 +564,8 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
       if (ahead > 0.6 && d < 12) spacing = Math.min(spacing, MathUtils.clamp((d - 5) / 7, 0, 1));
     }
     const pace = 0.93 + 0.055 * Math.sin(phase + s.clock * 0.48) + 0.035 * Math.sin(phase * 1.7);
-    const target = gait.cruise * pace * g * bend * spacing;
+    const resistance = MathUtils.smoothstep(WATER_LEVEL - s.y, 0, 0.5);
+    const target = gait.cruise * pace * g * bend * spacing * (1 - 0.32 * resistance);
     s.speed = damp(s.speed, target, 2.5, dt);
     // Turning needs forward motion (the walk has no turn-on-the-spot); limit the rate by the turn radius.
     const turningOnSpot = sharp && travelling;
@@ -596,7 +607,7 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
     // ---------------------------------------------------------------- procedural layers (after the mixer)
     if (NO_PROCEDURAL) return;
     group.getWorldQuaternion(body);
-    const stride = walk ? (walk.time / walk.getClip().duration) * Math.PI * 2 : 0;
+    const stride = bones.gait?.phase ?? (walk.time / walk.getClip().duration) * Math.PI * 2;
 
     // Close the mouth while walking (the source walk clips leave it open).
     if (bones.mouth) {

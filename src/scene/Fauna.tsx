@@ -7,6 +7,7 @@ import { FAUNA, type FaunaId } from '../data/fauna';
 import { leaders } from '../state';
 import { mulberry32, WATER_LEVEL } from '../world/terrain';
 import { TurtleBody, Wake } from './Turtle';
+import { garGeometry, garSkin } from '../three/gar';
 
 /**
  * Pterosaurs and aquatic reptiles: simpler than the dinosaurs. They follow a closed path, and the
@@ -65,6 +66,35 @@ function useTrack(path: [number, number][]) {
 }
 
 const hash = (s: string) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
+
+export function Gar({ path, start, speed, level, leader = false }: Props) {
+  const root = useRef<Group>(null);
+  useLeader('gar', root, leader);
+  const { curve, length } = useTrack(path);
+  const skin = useMemo(garSkin, []);
+  const geometry = useMemo(garGeometry, []);
+  const tangent = useMemo(() => new Vector3(), []);
+  const motion = useRef({ time: 0, distance: start * length, speed: 0 });
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.1);
+    const s = motion.current, body = root.current!;
+    s.time += dt;
+    const effort = MathUtils.smoothstep(Math.sin(s.time * 1.17 + Math.sin(s.time * 0.44)), -0.2, 0.96);
+    s.speed = MathUtils.damp(s.speed, speed * (0.32 + 1.45 * effort), 2, dt);
+    s.distance += dt * s.speed;
+    skin.beat.value += dt * (2.2 + 7 * effort);
+    skin.amplitude.value = 0.025 + 0.13 * effort;
+    const u = (s.distance / length) % 1;
+    curve.getPointAt(u, body.position);
+    curve.getTangentAt(u, tangent);
+    body.rotation.y = Math.atan2(tangent.x, tangent.z);
+    body.position.y = WATER_LEVEL - level + 0.019 * Math.sin(s.time * 0.95);
+  });
+  return <group ref={root} name="river-gar">
+    <mesh geometry={geometry} material={skin.material} />
+    <Wake root={root} radius={0.34} />
+  </group>;
+}
 
 export function Turtle({ path, start, speed, level, leader = false }: Props) {
   const root = useRef<Group>(null);

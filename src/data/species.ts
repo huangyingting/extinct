@@ -42,7 +42,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
       'Reconstruction of a living animal, not a fossil scan. Skin colour and pattern are unknown; the colouring is the artist’s choice.',
       'Whether tyrannosaur teeth were covered by lips is debated. This model shows exposed teeth.',
       'Scaled to 12 m long, a commonly cited adult length. Body proportions follow the source model and have not been checked against specimens.',
-      'The walk cycle comes from the source model, played at the rate that keeps the planted foot still. The cruising speed, about 1.5 m/s, is close to a published estimate of its preferred walking speed (about 1.3 m/s, from the natural frequency of the tail).',
+      'The source animation supplies the body rhythm. The legs are posed to hold each foot still on the ground. The cruising speed, about 1.5 m/s, is close to a published estimate of preferred walking speed (about 1.3 m/s, from the natural frequency of the tail).',
       'Turning, head movement, tail follow-through, a closed mouth while walking and breathing are added procedurally. The idle and roar clips were authored for this prototype, and vocal behaviour is speculative.',
     ],
     fossilRecord: pbdb.taxa['Tyrannosaurus rex'],
