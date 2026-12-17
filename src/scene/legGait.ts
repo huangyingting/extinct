@@ -47,9 +47,10 @@ interface Leg {
   restEnd: Quaternion;
   restToes: Quaternion;
   sole: Vector3;
-  /** Upper plus lower limb length, and the height of the end bone above the contact point at rest. */
+  /** Upper plus lower limb length, and toe-to-ankle vector in the bind frame. */
   reach: number;
-  endAbove: number;
+  ankleOffset: Vector3;
+  stanceOffset: number;
   planted: Vector3;
   swingFrom: Vector3;
   swingTo: Vector3;
@@ -105,6 +106,8 @@ export class LegGait {
     for (const legSpec of spec.legs) {
       const [upper, lower, end, contact] = [legSpec.upper, legSpec.lower, legSpec.end, legSpec.contact].map(find);
       if (!upper || !lower || !end || !contact) continue;
+      const ankle = end.getWorldPosition(new Vector3());
+      const stanceOffset = upper.getWorldPosition(new Vector3()).sub(ankle).applyQuaternion(inverse).z;
       this.legs.push({
         spec: legSpec,
         upper,
@@ -115,7 +118,8 @@ export class LegGait {
         reach:
           upper.getWorldPosition(new Vector3()).distanceTo(lower.getWorldPosition(new Vector3())) +
           lower.getWorldPosition(new Vector3()).distanceTo(end.getWorldPosition(new Vector3())),
-        endAbove: end.getWorldPosition(new Vector3()).y - contact.getWorldPosition(new Vector3()).y,
+        ankleOffset: ankle.sub(contact.getWorldPosition(new Vector3())).applyQuaternion(inverse),
+        stanceOffset,
         restEnd: inverse.clone().multiply(end.getWorldQuaternion(new Quaternion())),
         restToes: contact.quaternion.clone(),
         sole: new Vector3(),
@@ -157,6 +161,8 @@ export class LegGait {
   private landing(leg: Leg, body: Object3D, step: number, target: Vector3) {
     target.copy(leg.restContact);
     if (this.legs.length === 2) target.x *= 0.61;
+    // Centre the ankle's stance arc under the shoulder/hip, not under the toes.
+    else target.z += leg.stanceOffset * 0.88;
     target.z += step * 0.5;
     body.localToWorld(target);
     target.y = terrainHeight(target.x, target.z) + leg.restContact.y;
@@ -172,6 +178,7 @@ export class LegGait {
   /** Place every foot as if the animal had been walking (call once the body is positioned). */
   reset(body: Object3D, speed: number, cycle: number) {
     this.cycle = cycle;
+    if (this.legs.length === 4) this.drop = this.stanceReserve(Math.min(1, speed / this.spec.cruise));
     const { step, f } = this.stepLength(speed);
     for (const leg of this.legs) {
       const phase = (this.cycle + 1 - leg.spec.phase) % 1;
@@ -187,6 +194,10 @@ export class LegGait {
         this.landing(leg, body, step, leg.swingTo);
       }
     }
+  }
+
+  private stanceReserve(moving: number) {
+    return 0.065 + 0.065 * moving;
   }
 
   /**
@@ -249,23 +260,27 @@ export class LegGait {
     const moving = Math.min(1, speed / this.spec.cruise);
     const biped = this.legs.length === 2;
     this.shift = MathUtils.damp(this.shift, moving * support / Math.max(0.6, load) * (biped ? 0.087 : 0.063), 8, dt);
-    const bob = (biped ? 0.036 : 0.033) * Math.cos(2 * this.phase - 0.45) * moving;
-    this.compression = MathUtils.damp(this.compression, sink / Math.max(0.6, load) + bob, 12, dt);
+    const bob = (biped ? 0.036 : 0.012) * Math.cos(2 * this.phase - 0.45) * moving;
+    this.compression = MathUtils.damp(this.compression, sink / Math.max(0.6, load) + bob, biped ? 12 : 6, dt);
     body.position.x += Math.cos(body.rotation.y) * this.shift;
     body.position.z -= Math.sin(body.rotation.y) * this.shift;
     body.position.y -= this.compression;
     body.rotation.z -= 0.15 * this.shift;
-    if (!biped) body.rotation.x += 0.012 * moving * Math.sin(2 * this.phase - 0.6);
+    if (!biped) body.rotation.x += 0.004 * moving * Math.sin(2 * this.phase - 0.6);
     body.updateMatrixWorld(true);
     // Pelvis adjustment (as in game IK rigs): the clip's body bob can lift the hips beyond the legs'
     // reach, which drags a planted foot. Lower the body just enough that every target is reachable.
-    let needed = 0;
+    // Reserve reach for the ends of stance. Otherwise every liftoff releases
+    // the longest limb's constraint and catapults the trunk back upwards.
+    let needed = biped ? 0 : this.stanceReserve(moving);
     for (const leg of this.legs) {
       leg.upper.getWorldPosition(_a);
-      _t.copy(leg.foot).setY(leg.foot.y + leg.endAbove);
+      if (biped) _t.copy(leg.foot).setY(leg.foot.y + leg.ankleOffset.y);
+      else _t.copy(leg.ankleOffset).applyQuaternion(leg.plantedRotation).add(leg.foot);
       needed = Math.max(needed, _a.distanceTo(_t) - leg.reach * 0.97);
     }
-    this.drop = MathUtils.lerp(this.drop, Math.min(needed, 0.4), 1 - Math.exp(-dt * (needed > this.drop ? 20 : 4)));
+    const rate = biped ? (needed > this.drop ? 20 : 4) : (needed > this.drop ? 12 : 1.35);
+    this.drop = MathUtils.damp(this.drop, Math.min(needed, 0.4), rate, dt);
     if (this.drop > 0.001) {
       body.position.y -= this.drop;
       body.updateMatrixWorld(true);

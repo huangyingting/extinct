@@ -4,6 +4,8 @@ import { Environment, OrbitControls } from '@react-three/drei';
 import { Bloom, EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import { Color, DirectionalLight, Euler, LinearSRGBColorSpace, Object3D, PerspectiveCamera, Vector3 } from 'three';
+import { Ripples } from '../world/ripples';
+import { weather } from '../three/weather';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { OutdoorScene } from '../data/scenes';
 import { focusSize, isDinosaur } from '../data/fauna';
@@ -172,12 +174,19 @@ function Sun({ scene, mapSize }: { scene: OutdoorScene; mapSize: number }) {
   const light = useRef<DirectionalLight>(null);
   const target = useMemo(() => new Object3D(), []);
   const direction = useMemo(() => new Vector3(...scene.sunDirection).normalize(), [scene]);
+  const right = useMemo(() => new Vector3(direction.z, 0, -direction.x).normalize(), [direction]);
+  const up = useMemo(() => direction.clone().cross(right), [direction, right]);
+  const texel = 2 * extent / mapSize;
   const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
   useFrame(() => {
     const l = light.current;
     if (!l) return;
     const focus = controls?.target ?? target.position;
-    target.position.set(Math.round(focus.x), focus.y, Math.round(focus.z));
+    // Snap in the light's image plane, not in world metres, to keep fine shadows stable.
+    const x = focus.dot(right), y = focus.dot(up);
+    target.position.copy(focus)
+      .addScaledVector(right, Math.round(x / texel) * texel - x)
+      .addScaledVector(up, Math.round(y / texel) * texel - y);
     l.position.copy(target.position).addScaledVector(direction, 160);
     target.updateMatrixWorld();
   });
@@ -219,6 +228,14 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
   const fogColor = useMemo(() => new Color().setRGB(...scene.fogColor, LinearSRGBColorSpace), [scene]);
   const low = useApp((s) => s.quality === 'low');
   const waterline = useRef(WATER_LEVEL);
+  const waves = useMemo(() => new Ripples(low), [low]);
+  useEffect(() => () => waves.texture.dispose(), [waves]);
+  useFrame((_, delta) => {
+    weather.uTime.value += Math.min(delta, 0.1);
+    const speed = scene.ambience.wind * 6;
+    weather.uAir.value.set(0.8 * speed, 0.6 * speed);
+    weather.uSwell.value = speed * speed * (scene.world === 'coast' ? 0.004 : scene.impact ? 0.002 : 0.00085);
+  }, -2);
   const seenLeader = new Set<string>();
   const rotation = useMemo(() => new Euler(0, scene.skyRotation ?? 0, 0), [scene]);
   const birdCentre = useMemo<[number, number]>(() => (scene.habitat === 'forest' ? FOREST_CENTRE : [0, 0]), [scene]);
@@ -239,7 +256,7 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
       <fogExp2 attach="fog" args={[fogColor, scene.fogDensity]} />
       <Sun scene={scene} key={low ? 'low' : 'high'} mapSize={low ? 1024 : 2048} />
       <Terrain clay={scene.boundaryClay ?? 0} wet={scene.world === 'coast' ? 'sand' : 'mud'} />
-      <Water waterline={waterline} tint={scene.waterTint} reflect={!low} surge={scene.impact} sea={scene.world === 'coast'} />
+      <Water waterline={waterline} waves={waves} tint={scene.waterTint} reflect={!low} surge={scene.impact} sea={scene.world === 'coast'} />
       <Vegetation scene={scene} />
       {scene.animals.map((animal) => {
         const leader = !seenLeader.has(animal.species);
@@ -258,7 +275,7 @@ export function OutdoorWorld({ scene }: { scene: OutdoorScene }) {
         );
       })}
       {scene.animals.length > 0 && <Tracks />}
-      {scene.animals.length > 0 && <Splashes waterline={waterline} />}
+      {scene.animals.length > 0 && <Splashes waterline={waterline} ripples={waves} />}
       {scene.fauna?.map((f, i) => {
         const Component = f.fauna === 'anzu' ? Anzu : f.fauna === 'azhdarchid' ? Flyer : f.fauna === 'turtle' ? Turtle : f.fauna === 'gar' ? Gar : Swimmer;
         const leader = scene.fauna!.findIndex((other) => other.fauna === f.fauna) === i;

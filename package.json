@@ -15,7 +15,7 @@
     "verify:screens": "node pipeline/screenshot.mjs",
     "measure:fps": "node pipeline/measure-fps.mjs",
     "assets:build:polyhaven": "node pipeline/build-polyhaven.mjs",
-    "verify:motion": "node pipeline/verify-motion.mjs"
+    "verify:motion": "node pipeline/verify-ripples.mjs && node pipeline/verify-motion.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

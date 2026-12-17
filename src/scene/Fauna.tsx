@@ -6,6 +6,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { animalUrl, FAUNA, type FaunaId } from '../data/fauna';
 import { leaders, useApp } from '../state';
 import { dressSkin } from '../three/skinRelief';
+import { surfaceHeight, weather } from '../three/weather';
 import { mulberry32, WATER_LEVEL } from '../world/terrain';
 import { TurtleBody, Wake } from './Turtle';
 import { garGeometry, garSkin } from '../three/gar';
@@ -100,7 +101,7 @@ export function Gar({ path, start, speed, level, leader = false }: Props) {
     curve.getPointAt(u, body.position);
     body.rotation.y = heading(u, 0.65) - 0.028 * effort * Math.sin(skin.beat.value);
     // The track specifies clearance above the back, not depth at the spine.
-    body.position.y = WATER_LEVEL - level - 0.09 + 0.019 * Math.sin(s.time * 0.95);
+    body.position.y = WATER_LEVEL + surfaceHeight(body.position.x, body.position.z) - level - 0.09;
   });
   return <group ref={root} name="river-gar">
     <mesh geometry={geometry} material={skin.material} />
@@ -123,7 +124,7 @@ export function Turtle({ path, start, speed, level, leader = false }: Props) {
     s.distance += dt * speed * (0.24 + s.effort * (0.76 + 0.13 * Math.sin(2 * s.stroke)));
     const u = (s.distance / length) % 1;
     curve.getPointAt(u, body.position);
-    body.position.y = WATER_LEVEL - level + 0.007 * Math.sin(s.time * 2.1);
+    body.position.y = WATER_LEVEL + surfaceHeight(body.position.x, body.position.z) - level;
     body.rotation.y = heading(u, 0.48) + 0.047 * Math.sin(s.stroke) * s.effort;
   });
   return <group ref={root} name="river-turtle">
@@ -184,9 +185,12 @@ export function Swimmer({ id, fauna, path, start, speed, level, leader = false }
     st.depth = MathUtils.lerp(st.depth, targetDepth, 1 - Math.exp(-dt * 0.5));
     const w = MathUtils.clamp(st.speed / speed, 0, 1);
     const sway = Math.sin(beat) * w;
-    group.position.set(point.x, WATER_LEVEL - st.depth + size * 0.004 * Math.cos(beat * 2) * w, point.z);
+    const dx = Math.sin(st.yaw) * size * 0.32, dz = Math.cos(st.yaw) * size * 0.32;
+    const bow = surfaceHeight(point.x + dx, point.z + dz);
+    const stern = surfaceHeight(point.x - dx, point.z - dz);
+    group.position.set(point.x, WATER_LEVEL + (bow + stern) * 0.5 - st.depth + size * 0.004 * Math.cos(beat * 2) * w, point.z);
     // Keep the snout near the surface while the propulsive tail stays submerged.
-    const trim = (0.94 * st.depth) / size + 0.006 * Math.sin(beat);
+    const trim = (0.94 * st.depth) / size + 0.006 * Math.sin(beat) + (bow - stern) / (0.64 * size);
     group.rotation.set(-trim, st.yaw + 0.024 * sway, 0.016 * sway - 0.26 * turn, 'YXZ');
     swim.setEffectiveWeight(w);
     idle.setEffectiveWeight(1 - w);
@@ -229,12 +233,19 @@ export function Flyer({ id, fauna, path, start, speed, level, leader = false }: 
     st.flap = MathUtils.damp(st.flap, st.flapping ? 1 : 0, 2.5, dt);
     st.phase += dt * (5.1 + 0.65 * st.flap + 0.26 * Math.sin(st.clock * 0.92));
     st.velocity = MathUtils.damp(st.velocity, speed + 1.3 * st.flap + 0.44 * Math.sin(st.clock * 0.48), 0.9, dt);
-    st.distance = (st.distance + st.velocity * dt) % length;
+    // Resolve airspeed into ground speed along the route and a crosswind correction.
+    const course = heading(st.distance / length, 5);
+    const air = weather.uAir.value;
+    const along = air.x * Math.sin(course) + air.y * Math.cos(course);
+    const cross = air.x * Math.cos(course) - air.y * Math.sin(course);
+    const correction = Math.asin(MathUtils.clamp(-cross / st.velocity, -0.8, 0.8));
+    const groundSpeed = Math.max(1, st.velocity * Math.cos(correction) + along);
+    st.distance = (st.distance + groundSpeed * dt) % length;
     const u = st.distance / length;
     curve.getPointAt(u, point);
     const yaw = heading(u, 5);
     const turn = yaw - heading((u + 0.01) % 1, 5);
-    const turnRate = Math.atan2(Math.sin(turn), Math.cos(turn)) / ((0.01 * length) / st.velocity);
+    const turnRate = Math.atan2(Math.sin(turn), Math.cos(turn)) / ((0.01 * length) / groundSpeed);
     // Coordinated turn: bank angle from speed and turn rate (tan φ = v ω / g).
     // (turnRate is positive for right turns here; a left turn rolls the left wing down, negative roll.)
     st.roll = MathUtils.damp(st.roll, MathUtils.clamp(Math.atan((st.velocity * turnRate) / 9.81), -0.72, 0.72), 2, dt);
@@ -242,7 +253,7 @@ export function Flyer({ id, fauna, path, start, speed, level, leader = false }: 
     const climb = 1.25 * st.flap - 0.27 + 0.32 * Math.sin(st.clock * 0.19) - st.altitude * 0.1;
     st.altitude += climb * dt;
     group.position.set(point.x, WATER_LEVEL + level + st.altitude, point.z);
-    group.rotation.set(-0.045 - Math.atan2(climb, st.velocity), yaw, st.roll, 'YXZ');
+    group.rotation.set(-0.045 - Math.atan2(climb, st.velocity), yaw + correction, st.roll, 'YXZ');
     pose(st.clock, st.phase, st.flap, st.roll);
     model.position.y = 1.24 - 0.074 * st.flap * Math.cos(st.phase - 0.5);
   });

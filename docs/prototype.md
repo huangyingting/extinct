@@ -138,9 +138,11 @@ The two dinosaur models were chosen from about 760 openly licensed dinosaur entr
 - Driftwood and eroded root masses along the channel, fallen logs and stumps.
 - **No grass**, because grasslands did not yet exist, and **no boulders**, because the floodplain was built of river sand and mud. The earlier rock and boulder props were removed.
 - After the impact: leafless trees, more fallen timber, and denser ferns.
-- Per-instance colour variation, wind sway, and per-chunk distance culling for small plants.
+- Per-instance colour variation and per-chunk distance culling for small plants. Gusts move in world space, so randomly rotated trees bend together. Foliage flutters faster than wood, transmits some backlight and uses the same motion in the shadow pass.
 
 **Water** is a dull, silty brown-green with a planar reflection. In the impact scene it surges over the banks twice per 75-second cycle. This is a time-compressed seiche, after the surge deposit described at Tanis.
+
+Wind-driven gravity waves share their phase with swimming animals. Footfalls and moving swimmers disturb a 30 Hz damped wave grid around the camera target (23 m across, 13 m on low). The grid samples the riverbed, caps effective depth at 0.85 m for stability, and stores heights and slopes for displacement, lighting and reflections. These are local surface approximations, not a simulation of currents or full fluid dynamics. Wind speeds and wave heights are illustrative.
 
 **Impact effects** (`src/scene/ImpactSky.tsx`):
 - About 400 instanced streaks re-entering at shallow angles from bearing 156°, the direction of Chicxulub from the Hell Creek area. The world's compass is set so the late-afternoon sun sits in the west-south-west.

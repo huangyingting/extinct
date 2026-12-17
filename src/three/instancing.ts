@@ -7,17 +7,18 @@ import {
   Material,
   Matrix4,
   Mesh,
+  MeshDepthMaterial,
   MeshStandardMaterial,
   Object3D,
   Quaternion,
+  RGBADepthPacking,
   Vector3,
   Vector4,
 } from 'three';
 import type { Placement } from '../world/terrain';
+import { weather, windField } from './weather';
 
-/** Shared clock for every wind-animated material. */
 export const windUniforms = {
-  uTime: { value: 0 },
   uSight: { value: new Vector4(9999, 9999, 9999, 9999) },
   uLowSight: { value: false },
   uAnimals: { value: Array.from({ length: 6 }, () => new Vector4(9999, 9999, 0, 1)) },
@@ -28,16 +29,17 @@ export const windUniforms = {
  * vertex height (geometry is baked so local Y is metres above the plant's base)
  * and is phase-shifted by each instance's world position.
  */
-export function addWind(material: Material, strength: number, understorey = false) {
+function addWind(material: Material, strength: number, leaves: boolean, understorey = false) {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = windUniforms.uTime;
+    Object.assign(shader.uniforms, weather);
     shader.uniforms.uAnimals = windUniforms.uAnimals;
     shader.uniforms.uSight = windUniforms.uSight;
     shader.uniforms.uLowSight = windUniforms.uLowSight;
     shader.uniforms.uWind = { value: strength };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        uniform float uTime, uWind;
+        ${windField}
+        uniform float uWind;
         uniform vec4 uAnimals[6], uSight;
         uniform bool uLowSight;`)
       .replace(
@@ -47,12 +49,20 @@ export function addWind(material: Material, strength: number, understorey = fals
         #ifdef USE_INSTANCING
           windOrigin = instanceMatrix[3].xyz;
         #endif
-        float gust = sin(uTime * 0.7 + windOrigin.x * 0.03) * 0.5 + 0.5;
-        float sway = sin(uTime * 1.6 + windOrigin.x * 0.37 + windOrigin.z * 0.23) * (0.6 + 0.6 * gust)
-                   + sin(uTime * 3.1 + windOrigin.z * 0.51 + position.x * 0.8) * 0.25;
-        float bend = uWind * transformed.y * transformed.y;
-        transformed.x += sway * bend;
-        transformed.z += sway * bend * 0.6;
+        // Transform the common wind back into each randomly rotated plant's frame.
+        vec2 localAir = vec2(dot(uAir, normalize(instanceMatrix[0].xz)),
+                             dot(uAir, normalize(instanceMatrix[2].xz)));
+        float gust = gustAt(windOrigin.xz);
+        float h = max(0.0, transformed.y);
+        float bend = min(0.14 * h, uWind * h * h);
+        float sway = sin(2.3 * uTime + dot(windOrigin.xz, vec2(0.41, 0.19)));
+        transformed.xz += localAir * (0.105 * bend * gust * (length(uAir) * gust + sway));
+        ${leaves ? `
+        vec3 branch = (instanceMatrix * vec4(position, 1.0)).xyz;
+        float flutter = sin(dot(branch, vec3(3.1, 4.7, 2.2)) - uTime * 9.0);
+        float tip = min(h, 1.0) * gust * flutter;
+        transformed.y += 0.004 * tip * length(uAir);
+        transformed.xz += 0.003 * tip * localAir;` : ''}
         ${understorey ? `
         // Bend the understorey around a short capsule along the animal's body.
         float press = 0.0;
@@ -85,14 +95,19 @@ export function addWind(material: Material, strength: number, understorey = fals
         .replace('#include <clipping_planes_fragment>', `
           #include <clipping_planes_fragment>
           if (obstruction > fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))))) discard;`);
-    } else {
-      // Thin fronds transmit sunlight, unlike an opaque two-sided card.
-      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `
-        #include <normal_fragment_begin>
-        if (!gl_FrontFacing) normal = -normal;`);
+    }
+    if (leaves && material instanceof MeshStandardMaterial) {
+      // The single directional sun has already been attenuated by the shadow map.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', `
+        #include <lights_fragment_begin>
+        #if NUM_DIR_LIGHTS == 1
+          float backlit = max(0.0, -dot(geometryNormal, directLight.direction));
+          reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb *
+            vec3(0.085, 0.11, 0.046) * backlit;
+        #endif`);
     }
   };
-  material.customProgramCacheKey = () => `wind-${strength}-${understorey}`;
+  material.customProgramCacheKey = () => `wind-${strength}-${understorey}-${leaves}`;
 }
 
 /** Copy an attribute to plain floats (meshopt/quantized sources use normalized ints). */
@@ -186,7 +201,16 @@ export function buildInstances(scene: Object3D, placements: Placement[], options
     const geometry = bakeGeometry(mesh, new Matrix4().multiplyMatrices(rootInverse, mesh.matrixWorld));
     const material = (mesh.material as MeshStandardMaterial).clone();
     options.tweak?.(material);
-    if (options.wind) addWind(material, options.wind, options.understorey);
+    let depth: MeshDepthMaterial | undefined;
+    if (options.wind) {
+      const leaves = !/bark|trunk|branch|wood/i.test(material.name);
+      addWind(material, options.wind, leaves, options.understorey);
+      if (options.castShadow) {
+        depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, map: material.map,
+          alphaMap: material.alphaMap, alphaTest: material.alphaTest, side: material.side });
+        addWind(depth, options.wind, leaves, options.understorey);
+      }
+    }
     for (const cell of chunks) {
       const instanced = new InstancedMesh(geometry, material, cell.length);
       cell.forEach((p, i) => {
@@ -197,6 +221,7 @@ export function buildInstances(scene: Object3D, placements: Placement[], options
         if (options.tint) instanced.setColorAt(i, instanceTint(p, options.tint, color));
       });
       instanced.castShadow = options.castShadow ?? false;
+      if (depth) instanced.customDepthMaterial = depth;
       instanced.receiveShadow = options.receiveShadow ?? true;
       instanced.computeBoundingSphere();
       group.add(instanced);

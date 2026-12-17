@@ -32,6 +32,9 @@ try {
     const page = await browser.newPage({ viewport: { width: 480, height: 300 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error' && /shader|webgl/i.test(message.text())) errors.push(message.text());
+    });
     await page.goto(`http://localhost:${port}/?scene=${scene}&debug&quality=${quality}`);
     await page.waitForFunction(() => !document.querySelector('.loader') && window.__dinos?.length, null, { timeout: 300000 });
     const detail = await page.evaluate(() => performance.getEntriesByType('resource')
@@ -73,6 +76,8 @@ try {
       const footprints = scene.getObjectByName('tracks');
       const dt = 1 / 60;
       const starts = dinos.map((d) => d.state.position.clone());
+      let trunkRise = 0;
+      const trunk = new Map();
       for (let frame = 1; frame <= duration / dt; frame++) {
         window.__three.advance(window.__three.clock.elapsedTime + dt);
         spray = Math.max(spray, drops?.count ?? 0);
@@ -104,6 +109,17 @@ try {
         scene.traverse((o) => { if (o.matrixWorld.elements.some((v) => !Number.isFinite(v))) nan++; });
         for (const t of tails) tailMin = Math.min(tailMin, t.o.getWorldPosition(new V()).y - t.r.position.y);
         for (const d of dinos) {
+          if (d.bones.gait.legs.length === 4) {
+            const y = d.mixer._root.position.y - d.state.y;
+            const history = trunk.get(d) ?? [];
+            if (d.state.speed < 0.3 || frame < 40) history.length = 0;
+            else {
+              history.push(y);
+              if (history.length > 25) history.shift();
+              trunkRise = Math.max(trunkRise, y - Math.min(...history));
+            }
+            trunk.set(d, history);
+          }
           for (const leg of d.bones.gait.legs) {
             if (!leg.swinging) sink = Math.max(sink, leg.planted.y - leg.foot.y);
             const key = `${d.id}:${leg.spec.contact}`;
@@ -121,6 +137,7 @@ try {
       }
       return {
         nan,
+        trunkRise: +trunkRise.toFixed(3),
         flight: flyer && { stroke: tips.map((t) => t.high - t.low), tipJump, asymmetry },
         spray, ripples, tracks, sink: +sink.toFixed(3), toeDrift: +toeDrift.toFixed(5),
         count: dinos.length + (anzu ? 1 : 0),
@@ -136,6 +153,7 @@ try {
     console.log(scene, JSON.stringify(result));
     if (errors.length) failures.push(`${scene}: page errors: ${errors.join(' | ')}`);
     if (result.nan) failures.push(`${scene}: ${result.nan} NaN transforms`);
+    if (result.trunkRise > 0.065) failures.push(`${scene}: Triceratops rose ${result.trunkRise} m above terrain in 0.4 s`);
     if (!result.moved) failures.push(`${scene}: no animal moved`);
     if (scene === 'marsh' && (result.steps.length !== 2 || (seconds >= 5 && result.steps.some((n) => n < 2)))) {
       failures.push('marsh: Anzu did not take alternating steps');

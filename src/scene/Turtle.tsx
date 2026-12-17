@@ -1,18 +1,19 @@
-import { useMemo, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { BufferAttribute, Color, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry } from 'three';
+import { BufferAttribute, Color, Group, MathUtils, MeshStandardMaterial, SphereGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useApp } from '../state';
-import { WATER_LEVEL } from '../world/terrain';
+import { wakes } from '../three/weather';
 
-// Keep each wave at its point of origin as the animal moves on.
 export function Wake({ root, radius }: { root: RefObject<Group | null>; radius: number }) {
-  const rings = useRef<Group>(null);
-  const time = useRef(0);
+  const wake = useMemo(() => ({ x: 0, z: 0, speed: 0, radius }), [radius]);
+  useEffect(() => {
+    wakes.add(wake);
+    return () => { wakes.delete(wake); };
+  }, [wake]);
   const previous = useRef({ x: NaN, z: NaN, speed: 0 });
   useFrame((_, delta) => {
     const body = root.current!;
-    const group = rings.current!;
     const dt = Math.min(delta, 0.1);
     const last = previous.current;
     if (Number.isFinite(last.x) && dt > 0) {
@@ -21,42 +22,11 @@ export function Wake({ root, radius }: { root: RefObject<Group | null>; radius: 
     }
     last.x = body.position.x;
     last.z = body.position.z;
-    group.quaternion.copy(body.quaternion).invert();
-    group.position.set(0, WATER_LEVEL + 0.009 - body.position.y, 0).applyQuaternion(group.quaternion);
-    time.current += dt;
-    group.children.forEach((child, i) => {
-      const ring = child as Mesh<RingGeometry, MeshBasicMaterial>;
-      const age = (time.current / 3 + i / 3) % 1;
-      if (ring.userData.age === undefined || age < ring.userData.age) {
-        ring.userData.x = body.position.x;
-        ring.userData.z = body.position.z;
-        ring.userData.energy = Math.min(1, last.speed / (0.65 * radius));
-        ring.rotation.set(-Math.PI / 2, body.rotation.y, 0, 'YXZ');
-      }
-      ring.userData.age = age;
-      ring.position.set(ring.userData.x - body.position.x, 0, ring.userData.z - body.position.z);
-      const width = radius * (0.37 + 1.9 * age);
-      ring.scale.set(width, width + radius * 0.85, 1);
-      ring.material.opacity = 0.15 * ring.userData.energy * Math.sin(Math.PI * age) * (1 - age);
-    });
+    wake.x = last.x + Math.sin(body.rotation.y) * radius * 0.7;
+    wake.z = last.z + Math.cos(body.rotation.y) * radius * 0.7;
+    wake.speed = last.speed;
   });
-  return <group ref={rings}>
-    {[0, 1, 2].map((i) => <mesh key={i} rotation-x={-Math.PI / 2} renderOrder={1}>
-      <ringGeometry args={[0.922, 1, 128]} />
-      <meshBasicMaterial color="#f4edce" transparent depthWrite={false} onBeforeCompile={breakWave} />
-    </mesh>)}
-  </group>;
-}
-
-function breakWave(shader: Parameters<MeshBasicMaterial['onBeforeCompile']>[0]) {
-  shader.vertexShader = `varying vec2 wave;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `
-    wave = position.xy;
-    float wobble = 1.0 + 0.015 * sin(13.0 * position.x + 6.0 * position.y) + 0.012 * sin(19.0 * position.y);
-    vec3 transformed = vec3(position.xy * wobble, 0.0);`);
-  shader.fragmentShader = `varying vec2 wave;\n${shader.fragmentShader}`.replace('#include <opaque_fragment>', `
-    float crest = max(0.0, 1.0 - abs(length(wave) - 0.961) * 25.6);
-    diffuseColor.a *= crest * crest * (0.55 + 0.45 * sin(wave.x * 12.0 + wave.y * 9.0));
-    #include <opaque_fragment>`);
+  return null;
 }
 
 function mottledSkin(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0]) {

@@ -11,6 +11,7 @@ import {
   Vector3,
 } from 'three';
 import { mulberry32 } from '../world/terrain';
+import { weather } from '../three/weather';
 
 /**
  * Compass in this world: chosen so the late-afternoon sun of the impact sky sits in the
@@ -122,6 +123,7 @@ const SPHERULES = 2400;
 
 const spherulesVertex = /* glsl */ `
 attribute vec3 offset;
+uniform vec2 uAir;
 uniform float uTime;
 uniform vec3 uCentre;
 varying float vGlow;
@@ -129,8 +131,7 @@ void main() {
   vec3 p = offset;
   // Falling glass droplets, drifting with the wind; the field wraps around the camera.
   p.y = mod(offset.y - uTime * (3.0 + fract(offset.x * 7.31) * 3.0), 40.0) - 6.0;
-  p.x = mod(offset.x + uTime * 0.6 - uCentre.x + 60.0, 120.0) - 60.0 + uCentre.x;
-  p.z = mod(offset.z - uCentre.z + 60.0, 120.0) - 60.0 + uCentre.z;
+  p.xz = mod(offset.xz + uAir * uTime * 0.32 - uCentre.xz + 60.0, 120.0) - 60.0 + uCentre.xz;
   p.y += uCentre.y;
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_PointSize = clamp(90.0 / -mv.z, 1.5, 4.5);
@@ -159,7 +160,7 @@ function useSpherules() {
     const material = new ShaderMaterial({
       vertexShader: spherulesVertex,
       fragmentShader: spherulesFragment,
-      uniforms: { uTime: { value: 0 }, uCentre: { value: new Vector3() } },
+      uniforms: { uTime: { value: 0 }, uAir: weather.uAir, uCentre: { value: new Vector3() } },
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,

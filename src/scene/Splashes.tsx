@@ -1,15 +1,17 @@
 import { useMemo, useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { InstancedMesh, MathUtils, Object3D, Vector3 } from 'three';
+import { surfaceHeight, weather } from '../three/weather';
+import type { Ripples } from '../world/ripples';
 import { agents } from '../state';
 import { mulberry32 } from '../world/terrain';
 
-const capacity = 12;
+const waveCapacity = 12;
 const lifetime = 2.6;
 
 function createPool() {
   const random = mulberry32(823);
-  const waves = Array.from({ length: capacity }, () => ({
+  const waves = Array.from({ length: waveCapacity }, () => ({
     x: 0, z: 0, age: lifetime, strength: 0,
     drops: Array.from({ length: 32 }, () => {
       const angle = random() * Math.PI * 2;
@@ -23,7 +25,7 @@ function createPool() {
 }
 
 /** Impulses originate at the waterline, not at the later touchdown on the riverbed. */
-export function Splashes({ waterline }: { waterline: RefObject<number> }) {
+export function Splashes({ waterline, ripples }: { waterline: RefObject<number>; ripples: Ripples }) {
   const pool = useMemo(createPool, []);
   const rings = useRef<InstancedMesh>(null);
   const spray = useRef<InstancedMesh>(null);
@@ -35,19 +37,21 @@ export function Splashes({ waterline }: { waterline: RefObject<number> }) {
     for (const animal of agents.values()) {
       for (const p of animal.feet) {
         const prev = last.get(p);
-        if (!prev) { last.set(p, p.clone()); continue; }
-        const entering = prev.y > level && p.y <= level;
-        const leaving = prev.y <= level && p.y > level;
+        const clearance = p.y - level - surfaceHeight(p.x, p.z);
+        if (!prev) { last.set(p, new Vector3(p.x, clearance, p.z)); continue; }
+        const entering = prev.y > 0 && clearance <= 0;
+        const leaving = prev.y <= 0 && clearance > 0;
         if (entering || leaving) {
-          const speed = Math.abs(p.y - prev.y) / dt;
-          const f = (level - prev.y) / (p.y - prev.y);
-          const wave = waves[pool.cursor++ % capacity];
+          const speed = Math.abs(clearance - prev.y) / dt;
+          const f = prev.y / (prev.y - clearance);
+          const wave = waves[pool.cursor++ % waveCapacity];
           wave.x = MathUtils.lerp(prev.x, p.x, f);
           wave.z = MathUtils.lerp(prev.z, p.z, f);
           wave.age = dt * (1 - f);
           wave.strength = MathUtils.clamp(speed * 0.54, 0.33, 1.08) * (entering ? 1 : 0.56);
+          ripples.disturb(wave.x, wave.z, wave.strength * (entering ? 1.6 : -1.1));
         }
-        prev.copy(p);
+        prev.set(p.x, clearance, p.z);
       }
     }
     const water = rings.current!, drops = spray.current!;
@@ -56,7 +60,8 @@ export function Splashes({ waterline }: { waterline: RefObject<number> }) {
       const { age, strength, x, z } = wave;
       if (age >= lifetime) continue;
       wave.age += dt;
-      stamp.position.set(x, level + 0.012, z);
+      const surface = level + surfaceHeight(x, z);
+      stamp.position.set(x, surface + 0.012, z);
       stamp.scale.setScalar(0.21 + age * (0.87 + 0.36 * strength));
       stamp.updateMatrix();
       // Store the fading crest intensity in the unused vertical scale of the horizontal quad.
@@ -68,7 +73,9 @@ export function Splashes({ waterline }: { waterline: RefObject<number> }) {
         const y = age * (lift - 4.905 * age);
         if (y < 0) continue;
         const radius = 0.14 + drop.speed * strength * age;
-        stamp.position.set(x + radius * drop.x, level + y, z + radius * drop.z);
+        const drift = age * age * 0.0015 / drop.size;
+        stamp.position.set(x + radius * drop.x + weather.uAir.value.x * drift, surface + y,
+          z + radius * drop.z + weather.uAir.value.y * drift);
         stamp.scale.set(drop.size, drop.size * (1 + Math.abs(lift - 9.81 * age)), drop.size);
         stamp.updateMatrix();
         drops.setMatrixAt(drops.count++, stamp.matrix);
@@ -80,7 +87,7 @@ export function Splashes({ waterline }: { waterline: RefObject<number> }) {
     if (drops.visible) drops.instanceMatrix.needsUpdate = true;
   });
   return <>
-    <instancedMesh ref={rings} name="foot-ripples" args={[undefined, undefined, capacity]} frustumCulled={false} renderOrder={2}>
+    <instancedMesh ref={rings} name="foot-ripples" args={[undefined, undefined, waveCapacity]} frustumCulled={false} renderOrder={2}>
       <planeGeometry args={[2.2, 2.2]} />
       <shaderMaterial transparent depthWrite={false}
         vertexShader={`
@@ -101,7 +108,7 @@ export function Splashes({ waterline }: { waterline: RefObject<number> }) {
             gl_FragColor = vec4(0.74, 0.8, 0.72, wave * crest.z * max(0.0, 0.34 + 0.45 * noise));
           }`} />
     </instancedMesh>
-    <instancedMesh ref={spray} name="foot-spray" args={[undefined, undefined, capacity * pool.waves[0].drops.length]} frustumCulled={false} renderOrder={3}>
+    <instancedMesh ref={spray} name="foot-spray" args={[undefined, undefined, waveCapacity * pool.waves[0].drops.length]} frustumCulled={false} renderOrder={3}>
       <icosahedronGeometry args={[1, 0]} />
       <meshStandardMaterial color="#a8bcba" roughness={0.14} transparent opacity={0.55} depthWrite={false} />
     </instancedMesh>

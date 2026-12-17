@@ -236,6 +236,7 @@ function Instanced({ name, scene, placements, options, make, impostor, light }: 
         o.dispose();
         resources.add(o.geometry);
         resources.add(o.material);
+        if (o.customDepthMaterial) resources.add(o.customDepthMaterial);
         (o.userData.dispose as (() => void) | undefined)?.();
       });
       resources.forEach((resource) => resource.dispose());
@@ -254,8 +255,7 @@ export function Vegetation({ scene }: { scene: OutdoorScene }) {
     () => new Color(scene.sunColor).multiplyScalar(scene.sunIntensity * 0.06).addScalar(scene.environmentIntensity * 0.6),
     [scene],
   );
-  useFrame(({ camera }, delta) => {
-    windUniforms.uTime.value += delta;
+  useFrame(({ camera }) => {
     const { focus, follow } = useApp.getState();
     const subject = follow && leaders.get(focus);
     windUniforms.uLowSight.value = follow && focus === 'anzu';
