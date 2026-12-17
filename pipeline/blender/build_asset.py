@@ -17,6 +17,7 @@ import math
 import sys
 
 import bpy
+import bmesh
 from mathutils import Quaternion, Vector
 
 FPS = 24
@@ -323,7 +324,29 @@ def measure_walk_speed(rig, action, frames, feet, forward):
 
 # --------------------------------------------------------------------------- jobs
 
-def build_dinosaur(source, out, config):
+def refine_skin():
+    """Subdivide in bind space, welding split UV borders without merging UV loops."""
+    for obj in bpy.context.scene.objects:
+        if obj.type != 'MESH' or not obj.data.uv_layers:
+            continue
+        bpy.context.view_layer.objects.active = obj
+        if obj.data.has_custom_normals:
+            bpy.ops.mesh.customdata_custom_splitnormals_clear()
+        mesh = bmesh.new()
+        mesh.from_mesh(obj.data)
+        bmesh.ops.remove_doubles(mesh, verts=list(mesh.verts), dist=1e-6)
+        for face in mesh.faces:
+            face.smooth = True
+        mesh.to_mesh(obj.data)
+        mesh.free()
+        modifier = obj.modifiers.new('Detail', 'SUBSURF')
+        modifier.levels = 1
+        modifier.uv_smooth = 'NONE'
+        bpy.ops.object.modifier_move_to_index(modifier=modifier.name, index=0)
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+
+
+def build_dinosaur(source, out, config, detail=False):
     reset()
     import_model(source)
     root = make_root()
@@ -359,6 +382,9 @@ def build_dinosaur(source, out, config):
     bpy.context.scene.frame_set(0)
     walk_clearance = mesh_bounds()[0].z
     clear_pose(rig.armature)
+    # Keep the same rig, origin and stride measurements at both resolutions.
+    if detail:
+        refine_skin()
     export(out, animations=True)
     return {
         'length': round(hi.y - lo.y, 2),
@@ -503,8 +529,8 @@ def build_prop(source, out, ratio):
 
 def main():
     job, source, out, report_path = sys.argv[sys.argv.index('--') + 1:][:4]
-    if job in DINOSAURS:
-        report = build_dinosaur(source, out, DINOSAURS[job])
+    if job.removesuffix('-detail') in DINOSAURS:
+        report = build_dinosaur(source, out, DINOSAURS[job.removesuffix('-detail')], job.endswith('-detail'))
     elif job == 'fossil':
         report = build_fossil(source, out)
     elif job.startswith('prop'):

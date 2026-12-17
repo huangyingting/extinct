@@ -1,6 +1,8 @@
 import { useMemo, useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BufferAttribute, Color, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { useApp } from '../state';
 import { WATER_LEVEL } from '../world/terrain';
 
 // Keep each wave at its point of origin as the animal moves on.
@@ -71,24 +73,26 @@ function mottledSkin(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>
     diffuseColor.rgb += vec3(0.12, 0.075, 0.025) * smoothstep(0.78, 1.0, streak) * max(0.0, spots);`);
 }
 
-function shellGeometry() {
-  const shell = new SphereGeometry(1, 112, 64);
+function shellGeometry(detail: boolean) {
+  const shell = new SphereGeometry(1, detail ? 176 : 88, detail ? 96 : 48);
   const p = shell.getAttribute('position');
   const colors = new Float32Array(p.count * 3);
   const color = new Color();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
     const side = Math.abs(x);
-    const seam = Math.min(
-      Math.abs(side - 0.32 - 0.06 * Math.cos(z * 15)),
-      Math.abs(y - 0.36),
-      Math.abs(Math.sin(z * 8 + (side > 0.32 ? 1.5 : 0) + 0.35 * side)) * 0.13,
-    );
-    const relief = MathUtils.smoothstep(seam, 0, 0.033);
-    const band = Math.cos(180 * seam + Math.sin(z * 19));
-    const h = y > 0 ? 0.143 * y ** 0.89 + relief * 0.004 : y * 0.072;
-    p.setXYZ(i, x * 0.235 * (1 - 0.1 * z), h, z * 0.296);
-    color.set(y < 0.1 ? '#806641' : '#48432d').multiplyScalar(0.17 + relief * 0.84 + band * 0.16);
+    const angle = Math.atan2(x, z);
+    const rim = Math.abs(Math.sin(11 * angle + 0.18 * Math.sin(4 * angle)));
+    const midline = 0.32 + 0.067 * Math.cos(z * 15.7) - z * z * 0.11;
+    const column = Math.abs(side - midline);
+    const seam = Math.min(Math.abs(y - 0.36), y < 0.36 ? rim * 0.09 :
+      Math.min(column, Math.abs(Math.sin(z * 7.85 + (side > midline ? 1.57 : 0) + 0.6 * side)) * 0.13));
+    const relief = MathUtils.smoothstep(seam, 0, 0.036);
+    const band = Math.cos(175 * seam + Math.sin(z * 19) + Math.sin(31 * x));
+    const h = y > 0 ? 0.138 * y ** 1.12 + relief * 0.005 + band * 0.0007 + 0.008 * Math.exp(-side * 22) : y * 0.072;
+    const flange = 1 + (0.035 + 0.017 * rim) * Math.exp(-Math.abs(y) * 10);
+    p.setXYZ(i, x * 0.235 * (1 - 0.1 * z) * flange, h, z * 0.296 * flange);
+    color.set(y < 0.16 ? '#9f7848' : '#564a30').multiplyScalar(0.14 + relief * 0.84 + band * 0.21);
     color.toArray(colors, i * 3);
   }
   shell.setAttribute('color', new BufferAttribute(colors, 3));
@@ -96,10 +100,23 @@ function shellGeometry() {
   return shell;
 }
 
+function paddleGeometry() {
+  const limb = new SphereGeometry(1, 20, 12).scale(0.081, 0.028, 0.034).translate(0.048, 0, 0);
+  const web = new SphereGeometry(1, 20, 12).scale(0.064, 0.015, 0.053).translate(0.138, 0, 0);
+  const parts = [limb, web];
+  for (let i = -2; i <= 2; i++) {
+    const length = 0.047 - i * i * 0.003;
+    parts.push(new SphereGeometry(1, 12, 8).scale(length, 0.009, 0.011)
+      .rotateY(-i * 0.19).translate(0.17 - i * i * 0.005, 0, i * 0.018));
+  }
+  return mergeGeometries(parts);
+}
+
 interface Stroke { time: number; stroke: number; effort: number }
 
-export function TurtleBody({ motion }: { motion: RefObject<Stroke> }) {
-  const shell = useMemo(shellGeometry, []);
+export function TurtleBody({ motion, leader }: { motion: RefObject<Stroke>; leader: boolean }) {
+  const shell = useMemo(() => shellGeometry(leader && useApp.getState().quality === 'high'), [leader]);
+  const paddle = useMemo(paddleGeometry, []);
   const legs = useRef<Group>(null);
   const neck = useRef<Group>(null);
   useFrame(() => {
@@ -151,8 +168,8 @@ export function TurtleBody({ motion }: { motion: RefObject<Stroke> }) {
     </group>
     <group ref={legs}>
       {[-1, 1, -1, 1].map((side, i) => <group key={i} position={[side * 0.14, -0.014, i < 2 ? 0.16 : -0.16]}>
-        <mesh position-x={side * 0.08} scale={[0.13, 0.024, 0.05]}>
-          <sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color="#625938" />
+        <mesh geometry={paddle} scale-x={side} castShadow>
+          <meshStandardMaterial color="#69603e" onBeforeCompile={mottledSkin} />
         </mesh>
       </group>)}
     </group>

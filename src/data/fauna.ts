@@ -86,6 +86,12 @@ export type FocusId = SpeciesId | FaunaId;
 export const isFauna = (id: FocusId): id is FaunaId => id in FAUNA;
 export const isDinosaur = (id: FocusId): id is SpeciesId | 'anzu' => id === 'anzu' || !isFauna(id);
 
+export function animalUrl(id: FocusId, detail: boolean) {
+  const url = isFauna(id) ? FAUNA[id].model.url : SPECIES[id].model.url;
+  const variant = `${id}-detail` as const;
+  return detail && variant in m ? m[variant as keyof typeof m].url : url;
+}
+
 /** Size used to frame the camera on a followed animal (metres). */
 export function focusSize(id: FocusId): { length: number; height: number } {
   if (!isFauna(id)) return { length: SPECIES[id].model.lengthM, height: SPECIES[id].model.heightM };

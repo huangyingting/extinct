@@ -330,7 +330,10 @@ CREATURES = {
 
 def main():
     job, source, out, report_path = sys.argv[sys.argv.index('--') + 1:][:4]
-    config = CREATURES[job]
+    species = job.removesuffix('-detail')
+    config = CREATURES[species].copy()
+    if job.endswith('-detail'):
+        config['triangles'] = {'azhdarchid': 78000, 'mosasaur': 72000, 'champsosaurus': 42000, 'alligator': 21000}[species]
     report = build_flyer(source, out, config) if config['kind'] == 'flyer' else build_swimmer(source, out, config)
     with open(report_path, 'w') as handle:
         json.dump(report, handle, indent=2)

@@ -11,7 +11,7 @@ const down = new Vector3(0, -1, 0);
 function motion(path: FaunaPlacement['path'], start: number, cruise: number) {
   const curve = new CatmullRomCurve3(path.map(([x, z]) => new Vector3(x, 0, z)), true);
   const length = curve.getLength();
-  const rig = anzuRig();
+  const rig = anzuRig(useApp.getState().quality === 'high');
   const { root, body, head, neck, tail, legs } = rig;
   const agent: Agent = { species: 'anzu', position: root.position, heading: 0,
     feet: legs.map((leg) => leg.sole), landings: legs.map((leg) => leg.planted) };

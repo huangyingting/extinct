@@ -21,6 +21,7 @@ const browser = await chromium.launch({
   args: [`--use-angle=${angle}`, '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 const seconds = Number(process.env.SECONDS ?? 12);
+const quality = process.env.QUALITY === 'high' ? 'high' : 'low';
 const MAX_SLIP = 0.05;
 const MAX_SLIP_P90 = 0.2;
 const MIN_TAIL = 0.3;
@@ -31,8 +32,11 @@ try {
     const page = await browser.newPage({ viewport: { width: 480, height: 300 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`http://localhost:${port}/?scene=${scene}&debug&quality=low`);
+    await page.goto(`http://localhost:${port}/?scene=${scene}&debug&quality=${quality}`);
     await page.waitForFunction(() => !document.querySelector('.loader') && window.__dinos?.length, null, { timeout: 300000 });
+    const detail = await page.evaluate(() => performance.getEntriesByType('resource')
+      .some(({ name }) => name.endsWith('-detail.glb')));
+    if (detail !== (quality === 'high')) failures.push(`${scene}: unexpected model tier for ${quality}`);
     // Run the real frame callbacks at a fixed rate without submitting GPU work.
     // Otherwise software WebGL can produce zero eligible stance samples and falsely pass.
     const result = await page.evaluate((duration) => {

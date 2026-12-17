@@ -3,8 +3,9 @@ import { useFrame } from '@react-three/fiber';
 import { useAnimations, useGLTF } from '@react-three/drei';
 import { CatmullRomCurve3, Group, LoopRepeat, MathUtils, Vector3, type AnimationAction, type Mesh, type MeshStandardMaterial } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { FAUNA, type FaunaId } from '../data/fauna';
-import { leaders } from '../state';
+import { animalUrl, FAUNA, type FaunaId } from '../data/fauna';
+import { leaders, useApp } from '../state';
+import { dressSkin } from '../three/skinRelief';
 import { mulberry32, WATER_LEVEL } from '../world/terrain';
 import { TurtleBody, Wake } from './Turtle';
 import { garGeometry, garSkin } from '../three/gar';
@@ -34,8 +35,9 @@ function useLeader(fauna: FaunaId, root: RefObject<Group | null>, leader: boolea
   }, [fauna, root, leader]);
 }
 
-function useCreature(fauna: FaunaId) {
-  const gltf = useGLTF(FAUNA[fauna].model.url!);
+function useCreature(fauna: FaunaId, leader: boolean) {
+  const detail = useRef(leader && useApp.getState().quality === 'high').current;
+  const gltf = useGLTF(animalUrl(fauna, detail)!);
   const model = useMemo(() => {
     const scene = clone(gltf.scene);
     scene.traverse((o) => {
@@ -47,10 +49,11 @@ function useCreature(fauna: FaunaId) {
       const material = (mesh.material as MeshStandardMaterial).clone();
       material.roughness = Math.max(material.roughness, 0.6);
       material.metalness = 0;
+      dressSkin(material, fauna, leader);
       mesh.material = material;
     });
     return scene;
-  }, [gltf.scene]);
+  }, [gltf.scene, fauna, leader]);
   return { gltf, model };
 }
 
@@ -82,7 +85,7 @@ export function Gar({ path, start, speed, level, leader = false }: Props) {
   useLeader('gar', root, leader);
   const { curve, length, heading } = useTrack(path);
   const skin = useMemo(garSkin, []);
-  const geometry = useMemo(garGeometry, []);
+  const geometry = useMemo(() => garGeometry(leader && useApp.getState().quality === 'high'), [leader]);
   const motion = useRef({ time: 0, distance: start * length, speed: 0 });
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -96,7 +99,8 @@ export function Gar({ path, start, speed, level, leader = false }: Props) {
     const u = (s.distance / length) % 1;
     curve.getPointAt(u, body.position);
     body.rotation.y = heading(u, 0.65) - 0.028 * effort * Math.sin(skin.beat.value);
-    body.position.y = WATER_LEVEL - level + 0.019 * Math.sin(s.time * 0.95);
+    // The track specifies clearance above the back, not depth at the spine.
+    body.position.y = WATER_LEVEL - level - 0.09 + 0.019 * Math.sin(s.time * 0.95);
   });
   return <group ref={root} name="river-gar">
     <mesh geometry={geometry} material={skin.material} />
@@ -123,14 +127,14 @@ export function Turtle({ path, start, speed, level, leader = false }: Props) {
     body.rotation.y = heading(u, 0.48) + 0.047 * Math.sin(s.stroke) * s.effort;
   });
   return <group ref={root} name="river-turtle">
-    <TurtleBody motion={motion} />
+    <TurtleBody motion={motion} leader={leader} />
     <Wake root={root} radius={0.43} />
   </group>;
 }
 
 /** Mosasaurs, champsosaurs and crocodilians: swim along the path, sometimes drift and float. */
 export function Swimmer({ id, fauna, path, start, speed, level, leader = false }: Props) {
-  const { gltf, model } = useCreature(fauna);
+  const { gltf, model } = useCreature(fauna, leader);
   const root = useRef<Group>(null);
   useLeader(fauna, root, leader);
   const { actions } = useAnimations(gltf.animations, root);
@@ -176,7 +180,7 @@ export function Swimmer({ id, fauna, path, start, speed, level, leader = false }
     const turn = Math.atan2(Math.sin(yaw - st.yaw), Math.cos(yaw - st.yaw));
     st.yaw += turn * (1 - Math.exp(-dt * 3.5));
     // Drifting animals rise to the surface (only the back and eyes showing).
-    const targetDepth = st.swimming ? level : level * 0.63;
+    const targetDepth = level * (st.swimming ? 0.82 : 0.55);
     st.depth = MathUtils.lerp(st.depth, targetDepth, 1 - Math.exp(-dt * 0.5));
     const w = MathUtils.clamp(st.speed / speed, 0, 1);
     const sway = Math.sin(beat) * w;
@@ -199,7 +203,7 @@ export function Swimmer({ id, fauna, path, start, speed, level, leader = false }
 
 /** Azhdarchids: soar on a wide loop, banking into the turns, with occasional bursts of flapping. */
 export function Flyer({ id, fauna, path, start, speed, level, leader = false }: Props) {
-  const { gltf, model } = useCreature(fauna);
+  const { gltf, model } = useCreature(fauna, leader);
   const root = useRef<Group>(null);
   useLeader(fauna, root, leader);
   const pose = useMemo(() => flightRig(model, gltf.animations.find((clip) => clip.name === 'Glide')!), [model, gltf.animations]);

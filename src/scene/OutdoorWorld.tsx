@@ -49,8 +49,8 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
   const span = Math.max(subject.length, 1.35);
   const close = shot === 'head';
   const footLevel = shot === 'feet';
-  const portrait = focus === 'azhdarchid' ? 1.95 : 1.55;
-  const framing = close ? (focus === 'trex' ? 0.45 : 0.7) : footLevel ? 0.8 : shot === 'portrait' ? portrait : 3.2;
+  const portrait = focus === 'azhdarchid' ? 1.95 : isDinosaur(focus) ? 1.55 : 1.29;
+  const framing = close ? (focus === 'trex' ? 0.36 : focus === 'triceratops' ? 0.53 : 0.56) : footLevel ? 0.8 : shot === 'portrait' ? portrait : 3.2;
   const distance = span * framing * Math.max(1, (close || footLevel ? 0.79 : 1.16) / aspect);
 
   // Anything followable: dinosaurs or the other animals.
@@ -107,9 +107,9 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
       flightHeading.current = flying.rotation.y;
     }
     if (reframe.current > 0) {
-      const subjectAngle = flying ? 0.29 : focus === 'gar' || focus === 'champsosaurus' ? 0.65 : isDinosaur(focus) ? 0.07 : 0.36;
+      const subjectAngle = flying ? 0.29 : focus === 'gar' || focus === 'champsosaurus' ? 0.72 : isDinosaur(focus) ? 0.07 : 0.48;
       const elevation = shot === 'aerial' ? 0.92 : shot === 'wide' ? 0.26 : footLevel ? 0.2 : subjectAngle;
-      const azimuth = flying ? flying.rotation.y - 2.28 : c.getAzimuthalAngle();
+      const azimuth = flying ? flying.rotation.y - 2.28 : leader && !isDinosaur(focus) ? leader.rotation.y + 1.2 : c.getAzimuthalAngle();
       if (flying) flightHeading.current = flying.rotation.y;
       desired.setFromSphericalCoords(distance, Math.PI / 2 - elevation, azimuth).add(c.target);
       camera.position.lerp(desired, cut ? 1 : 1 - Math.exp(-3 * dt));
@@ -126,8 +126,14 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
       } else {
         desired.copy(leader.position);
         desired.y += footLevel ? 0.57 : flying ? 0.05 : subject.height * 0.55;
+        if (!flying && !isDinosaur(focus)) {
+          const lead = subject.length * 0.065;
+          desired.x += Math.sin(leader.rotation.y) * lead;
+          desired.z += Math.cos(leader.rotation.y) * lead;
+        }
       }
-      delta.copy(desired).sub(c.target).multiplyScalar(cut || flying ? 1 : 1 - Math.exp(-(head ? 6 : 4) * dt));
+      const tracking = head ? 6 : isDinosaur(focus) ? 4 : 10;
+      delta.copy(desired).sub(c.target).multiplyScalar(cut || flying ? 1 : 1 - Math.exp(-tracking * dt));
       c.target.add(delta);
       camera.position.add(delta);
     }
@@ -158,6 +164,11 @@ function CameraRig({ scene }: { scene: OutdoorScene }) {
 
 /** Sun with a tight shadow frustum that travels with the camera target. */
 function Sun({ scene, mapSize }: { scene: OutdoorScene; mapSize: number }) {
+  const focus = useApp((s) => s.focus);
+  const follow = useApp((s) => s.follow);
+  const shot = useApp((s) => s.shot);
+  const extent = follow && shot !== 'wide' && shot !== 'aerial'
+    ? Math.max(12, focusSize(focus).length * (shot === 'portrait' ? 3.6 : 1.7)) : 70;
   const light = useRef<DirectionalLight>(null);
   const target = useMemo(() => new Object3D(), []);
   const direction = useMemo(() => new Vector3(...scene.sunDirection).normalize(), [scene]);
@@ -180,15 +191,15 @@ function Sun({ scene, mapSize }: { scene: OutdoorScene; mapSize: number }) {
         intensity={scene.sunIntensity}
         castShadow
         shadow-mapSize={[mapSize, mapSize]}
-        shadow-bias={-0.0003}
-        shadow-radius={2}
-        shadow-normalBias={0.04}
+        shadow-bias={-0.00004}
+        shadow-radius={1.5}
+        shadow-normalBias={extent / mapSize * 1.4}
         shadow-camera-near={10}
         shadow-camera-far={400}
-        shadow-camera-left={-70}
-        shadow-camera-right={70}
-        shadow-camera-top={70}
-        shadow-camera-bottom={-70}
+        shadow-camera-left={-extent}
+        shadow-camera-right={extent}
+        shadow-camera-top={extent}
+        shadow-camera-bottom={-extent}
       />
     </>
   );

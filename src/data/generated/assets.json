@@ -221,6 +221,96 @@
       },
       "triangles": 11999,
       "bones": 12
+    },
+    "trex-detail": {
+      "url": "assets/models/trex-detail.glb",
+      "bytes": 1614376,
+      "length": 12,
+      "height": 5.43,
+      "width": 3.22,
+      "restFootClearance": 0,
+      "walkFootClearance": 0,
+      "walkFootDriftCorrected": 0.101,
+      "walkSpeed": 3.379,
+      "clips": {
+        "Walk": 1.167,
+        "Idle": 8,
+        "Roar": 4
+      },
+      "triangles": 65412
+    },
+    "triceratops-detail": {
+      "url": "assets/models/triceratops-detail.glb",
+      "bytes": 684704,
+      "length": 8.5,
+      "height": 3.37,
+      "width": 1.79,
+      "restFootClearance": 0,
+      "walkFootClearance": 0,
+      "walkFootDriftCorrected": 0.543,
+      "walkSpeed": 0.823,
+      "clips": {
+        "Walk": 3.25,
+        "Graze": 8,
+        "Alert": 4
+      },
+      "triangles": 62232
+    },
+    "azhdarchid-detail": {
+      "url": "assets/models/azhdarchid-detail.glb",
+      "bytes": 847592,
+      "wingspan": 5,
+      "length": 1.5,
+      "height": 3.99,
+      "clips": {
+        "Flap": 0.958,
+        "Glide": 0.042
+      },
+      "flapFrames": [
+        36,
+        59
+      ],
+      "glideFrame": 86,
+      "triangles": 77999
+    },
+    "mosasaur-detail": {
+      "url": "assets/models/mosasaur-detail.glb",
+      "bytes": 1198260,
+      "length": 12,
+      "height": 1.63,
+      "width": 3.85,
+      "clips": {
+        "Swim": 2,
+        "Idle": 6
+      },
+      "triangles": 71994,
+      "bones": 12
+    },
+    "champsosaurus-detail": {
+      "url": "assets/models/champsosaurus-detail.glb",
+      "bytes": 477492,
+      "length": 1.8,
+      "height": 0.17,
+      "width": 0.52,
+      "clips": {
+        "Swim": 2,
+        "Idle": 6
+      },
+      "triangles": 41996,
+      "bones": 12
+    },
+    "alligator-detail": {
+      "url": "assets/models/alligator-detail.glb",
+      "bytes": 269208,
+      "length": 2.6,
+      "height": 0.45,
+      "width": 0.65,
+      "clips": {
+        "Swim": 2,
+        "Idle": 6
+      },
+      "triangles": 20640,
+      "bones": 12
     }
   },
   "textures": {

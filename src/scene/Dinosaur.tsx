@@ -17,7 +17,8 @@ import {
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SPECIES, type SpeciesId } from '../data/species';
 import { agents, heads, leaders, useApp, type Agent } from '../state';
-import { skinRelief } from '../three/skinRelief';
+import { animalUrl } from '../data/fauna';
+import { dressSkin } from '../three/skinRelief';
 import { mulberry32, terrainHeight, WATER_LEVEL } from '../world/terrain';
 import { LegGait, type GaitSpec } from './legGait';
 
@@ -205,7 +206,9 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
   const info = SPECIES[species];
   const gait = GAIT[species];
   const rigSpec = RIG[species];
-  const gltf = useGLTF(info.model.url);
+  // Pin the rig for the lifetime of the actor; a frame-rate downgrade mustn't restart its walk.
+  const detail = useRef(leader && useApp.getState().quality === 'high').current;
+  const gltf = useGLTF(animalUrl(species, detail)!);
   const root = useRef<Group>(null);
   const camera = useThree((s) => s.camera);
 
@@ -226,10 +229,7 @@ export function Dinosaur({ id, species, path, start, phase, lateral = 0, leader 
       material.roughness = 0.74;
       material.metalness = 0;
       material.envMapIntensity = 0.8;
-      if (species === 'triceratops' && !material.normalMap) {
-        material.bumpMap = skinRelief();
-        material.bumpScale = 0.0028;
-      }
+      dressSkin(material, species, leader);
       if (!leader) {
         const variation = Math.sin(phase * 1.5);
         material.color.multiplyScalar(0.93 + 0.23 * variation);

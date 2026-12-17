@@ -102,18 +102,20 @@ The jacaranda tree goes from 3.9 M source triangles to 56k (near) and 14k (`_far
 
 ### Models
 
+Animal counts and sizes show standard / detail variants. High quality loads the detail mesh for each species' lead animal, while the rest of a herd and low-quality starts use standard meshes. A running animal keeps its rig when frame rate drops. Both variants come from the same credited source: the two dinosaurs are subdivided in bind pose, and the other four retain more of the original geometry. This smooths silhouettes without adding new anatomical evidence or increasing source texture resolution.
+
 | Model | Triangles | Download | Clips |
 |---|---|---|---|
-| *T. rex* | 10.9k | 0.57 MB | Walk (source, 1.17 s), Idle 8 s, Roar 4 s |
-| *Triceratops* | 10.4k | 0.33 MB | Walk (source, 3.25 s), Graze 8 s, Alert 4 s |
+| *T. rex* | 10.9k / 65.4k | 0.57 / 1.61 MB | Walk (source, 1.17 s), Idle 8 s, Roar 4 s |
+| *Triceratops* | 10.4k / 62.2k | 0.33 / 0.68 MB | Walk (source, 3.25 s), Graze 8 s, Alert 4 s |
 | Fossil mount scan | 120k | 4.9 MB | n/a |
 | Jacaranda tree (near / far) | 56k / 14k | 2.1 / 0.9 MB | n/a |
-| Azhdarchid pterosaur | 24k | 0.37 MB | Flap 0.96 s (one stroke from the source), Glide (held frame) |
-| Mosasaur (Tylosaurus sculpt) | 24k | 0.89 MB | Swim 2 s, Idle 6 s (authored) |
-| *Champsosaurus* | 14k | 0.25 MB | Swim 2 s, Idle 6 s (authored) |
-| Alligatoroid (modern alligator) | 12k | 0.21 MB | Swim 2 s, Idle 6 s (authored) |
+| Azhdarchid pterosaur | 24k / 78k | 0.37 / 0.85 MB | Flap 0.96 s (one stroke from the source), Glide (held frame) |
+| Mosasaur (Tylosaurus sculpt) | 24k / 72k | 0.89 / 1.20 MB | Swim 2 s, Idle 6 s (authored) |
+| *Champsosaurus* | 14k / 42k | 0.25 / 0.48 MB | Swim 2 s, Idle 6 s (authored) |
+| Alligatoroid (modern alligator) | 12k / 20.6k | 0.21 / 0.27 MB | Swim 2 s, Idle 6 s (authored) |
 
-The whole `public/assets` folder is about 44 MB. The six HDRIs (25 MB) are the largest part, but each scene loads only its own sky.
+The whole `public/assets` folder is about 49 MiB. The six HDRIs (25 MB) are the largest part, but each scene loads only its own sky.
 
 ### Choosing the models
 

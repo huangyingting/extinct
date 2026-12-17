@@ -51,7 +51,11 @@ const generatedPath = join(root, 'src', 'data', 'generated', 'assets.json');
 const generated = only.size ? JSON.parse(await readFile(generatedPath, 'utf8')) : { models: {}, textures: {}, hdri: {} };
 
 // Optional ids on the command line rebuild only those models (merged into the existing assets.json).
-for (const model of models.filter((m) => only.size === 0 || only.has(m.id))) {
+const variants = models.flatMap((model) => {
+  if (!['trex', 'triceratops'].includes(model.id) && !model.job.startsWith('creature:')) return [model];
+  return [model, { ...model, id: `${model.id}-detail`, job: `${model.job}-detail` }];
+});
+for (const model of variants.filter((m) => only.size === 0 || only.has(m.id))) {
   const intermediate = join(cache, 'build', `${model.id}.glb`);
   const reportPath = join(cache, 'build', `${model.id}.json`);
   const final = join(out, 'models', `${model.id}.glb`);

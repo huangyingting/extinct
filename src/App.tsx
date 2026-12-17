@@ -2,15 +2,14 @@ import { Suspense, useEffect, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { PerformanceMonitor, useGLTF } from '@react-three/drei';
 import { SCENES, subjectsFor, type SceneId } from './data/scenes';
-import { FAUNA, isFauna } from './data/fauna';
-import { SPECIES } from './data/species';
+import { animalUrl } from './data/fauna';
 import { FossilHall } from './scene/FossilHall';
 import { OutdoorWorld } from './scene/OutdoorWorld';
 import { useApp } from './state';
 import { Overlay } from './ui/Overlay';
 
 for (const id of subjectsFor(SCENES[useApp.getState().scene])) {
-  const url = isFauna(id) ? FAUNA[id].model.url : SPECIES[id].model.url;
+  const url = animalUrl(id, useApp.getState().quality === 'high');
   if (url) useGLTF.preload(url);
 }
 
@@ -47,7 +46,7 @@ export function App() {
         camera={{ fov: 40, near: 0.3, far: 2500, position: [0, 6, 20] }}
       >
         <DebugHook />
-        <PerformanceMonitor
+        {ready === sceneId && <PerformanceMonitor
           iterations={6}
           bounds={() => [32, 55]}
           onIncline={() => setDpr((current) => Math.min(window.devicePixelRatio, low ? 1 : 1.5, current + 0.1))}
@@ -55,7 +54,7 @@ export function App() {
             if (fps < 24) setQuality('low');
             setDpr((current) => Math.max(0.8, current - 0.2));
           }}
-        />
+        />}
         <Suspense fallback={null}>
           {scene.kind === 'outdoor' ? <OutdoorWorld key={scene.id} scene={scene} /> : <FossilHall scene={scene} />}
           <SceneReady scene={sceneId} onReady={setReady} />
