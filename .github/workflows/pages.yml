@@ -29,6 +29,8 @@ jobs:
       - run: npm run build
         env:
           VITE_GTM_ID: ${{ vars.VITE_GTM_ID }}
+      - name: Create branded 404 page
+        run: node scripts/create-github-pages-404.mjs dist
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
