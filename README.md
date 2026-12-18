@@ -26,6 +26,8 @@ Asset and data regeneration (Blender, gltf-transform, PBDB) is described in [doc
 
 The renderer adjusts resolution with frame rate and starts on a lighter tier for coarse pointers. Use `?quality=low` to start there on desktop or `?fps` to display performance. `npm run build` creates the static site in `dist/`; pushes to `main` publish it through GitHub Pages.
 
+Set the GitHub Actions repository variable `VITE_GTM_ID` to a GTM container ID such as `GTM-XXXXXXX` to include Google Tag Manager in the GitHub Pages build. Local builds can pass the same public variable, for example `VITE_GTM_ID=GTM-XXXXXXX npm run build`.
+
 ## Research documents
 
 | Document | Contents |
